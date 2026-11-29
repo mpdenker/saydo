@@ -8,7 +8,7 @@
 //
 // No DOM here, so the timing rules are unit-tested with a fake recognizer.
 
-export const START_MS = 4000;    // no 'audiostart' this long after start() -> failed
+export const START_MS = 10_000;  // no 'audiostart' this long after start() -> failed (allows for the first-time permission prompt)
 export const DEAF_MS = 4000;     // audio started but no result this long -> the "deaf session" bug
 export const SILENCE_MS = 2000;  // no new result this long -> done talking, stop
 export const MAX_MS = 60_000;    // hard cap on one recording
@@ -43,14 +43,14 @@ export function transcriptOf(results) {
 
 /**
  * Start listening. Call this inside a click handler: iOS only allows it from a real tap.
- * onText(text) gets the live transcript. onEnd(result) is called exactly once with:
+ * onAudioStart() fires when the microphone is open. onText(text) gets the live transcript. onEnd(result) is called exactly once with:
  *   { outcome: 'text', text }        something was said
  *   { outcome: 'empty' }             nothing was said
  *   { outcome: 'fail', reason }      Web Speech isn't working (an error name, 'deaf' or 'no-start')
  *   { outcome: 'cancelled' }         abort() was called
  * Returns { stop, abort }: stop() finishes and keeps what was said; abort() discards it.
  */
-export function startSpeech({ Ctor, lang, onText = () => {}, onEnd }) {
+export function startSpeech({ Ctor, lang, onText = () => {}, onAudioStart = () => {}, onEnd }) {
   const rec = new Ctor();
   rec.lang = lang;
   rec.interimResults = true;
@@ -86,6 +86,7 @@ export function startSpeech({ Ctor, lang, onText = () => {}, onEnd }) {
   rec.onaudiostart = () => {
     audioStarted = true;
     clear('start');
+    onAudioStart();
     if (!heard) timers.deaf = setTimeout(() => finish({ outcome: 'fail', reason: 'deaf' }), DEAF_MS);
   };
   rec.onresult = (e) => {
@@ -122,7 +123,7 @@ export function startSpeech({ Ctor, lang, onText = () => {}, onEnd }) {
  * relaunched (kept in memory), because the iOS 27 bug only clears on a fresh launch.
  * The count of launches in a row where it failed is kept in localStorage.
  */
-export function createHealth(storage = globalThis.localStorage, key = 'saydo-voice-bad-launches') {
+export function createHealth(storage = globalThis.localStorage, key = 'saydo-voice-bad-launches-2') {
   let unhealthy = false;
   const read = () => { try { return Number(storage?.getItem(key)) || 0; } catch { return 0; } };
   const write = (n) => { try { storage?.setItem(key, String(n)); } catch {} };

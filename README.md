@@ -13,10 +13,10 @@ It's a plain HTML/CSS/JavaScript web app with no framework, no build step, no ru
 | 1 | Task model, IndexedDB, Tasks + Completed lists, typed add, check-off, tests | ✅ done |
 | 2 | Manifest, icons, service worker (offline), GitHub Pages | ✅ done · installed on iPhone |
 | + | Assign to, hospital, due date | ✅ done |
-| 3 | Voice add (Web Speech + keyboard-dictation fallback) | ✅ built · phone test pending |
+| 3 | Voice add (Web Speech + keyboard-dictation fallback), auto-fill of who / hospital / due | ✅ built · phone test pending |
 | 4 | Export/import, delete with undo, settings, polish | not started |
 
-Tap the **mic** and say the task. It saves when you pause (or tap **Done talking**), then you tap who it's for, the hospital and the due date, and **Done**. If voice input doesn't work on your phone (no internet, mic blocked, Siri & Dictation off, or the iOS 27 bug), the mic opens a text box instead and you tap 🎙 on the keyboard; the app notices this by itself. The small **+** is for typing. Under the text you can tap who it's assigned to, type or tap a hospital, and tap a due date (Tomorrow, 1 week, 2 weeks, 1 month, or Custom). The first time, tap **Add your team** and enter the names separated by commas; they're saved only on your phone. The design is in [SPEC.md](SPEC.md) and progress is tracked in [CHECKLIST.md](CHECKLIST.md).
+Tap the **mic** and say the whole thing, for example "Amir, bring the loaner scope to Mercy General by Friday". When you pause, the task is saved and shown filled in (title, who, hospital, due date) so you can confirm or fix it, then **Done**. If live voice doesn't work on your phone (no internet, mic blocked, Siri & Dictation off, or the iOS 27 bug), the mic opens a text box, tells you why, and you tap 🎙 on the keyboard; the same auto-fill happens when you tap Add. The big **+** in the middle is for typing. Under the text you can tap who it's assigned to, type or tap a hospital, and tap a due date (Tomorrow, 1 week, 2 weeks, 1 month, or Custom). The team buttons come from `src/config.js` (`APP.team`); **Edit team** changes them on the phone. The design is in [SPEC.md](SPEC.md) and progress is tracked in [CHECKLIST.md](CHECKLIST.md).
 
 ## Install on your iPhone
 
@@ -47,6 +47,7 @@ npm test
 
 This uses Node's built-in test runner (Node 18 or newer) with no packages to install. The suite runs three times: in your time zone, `Asia/Tokyo` and `America/Los_Angeles`. It covers:
 - `tests/model.test.js`: createdAt never changes; completedAt is set and cleared correctly; ordering; validation.
+- `tests/parse.test.js`: reading who, hospital and due date out of sentences, and the cleaned-up title.
 - `tests/voice.test.js`: which voice path is chosen, and a speech session's timing (2 s pause stops it, 4 s "deaf" check, 60 s cap, errors, Undo), using a fake recognizer and mock timers.
 - `tests/details.test.js`: assignee, hospital and due date: cleaning, validation, old tasks without them, team parsing, due labels, overdue, quick picks.
 - `tests/dates.test.js`: Today/Yesterday grouping across midnight, time zones, DST days and year boundaries.
@@ -64,6 +65,7 @@ Pages rebuilds in about a minute. **When you change any app file**, bump the ver
 
 ## Rename or restyle
 
+- **Team:** edit `team` in `src/config.js` (or use **Edit team** in the app, which only changes that phone).
 - **Name:** change it in `src/config.js`, `manifest.webmanifest` (`name`, `short_name`) and `index.html` (`<title>`, `apple-mobile-web-app-title`). `npm test` lists any file you missed.
 - **Icon:** edit the colors or shapes at the top of `tools/make_icons.py`, then run `python3 tools/make_icons.py`. It uses only the standard library.
 - After either change, bump the version (see Deploy).
@@ -77,6 +79,7 @@ src/model.js               task rules (pure, tested)
 src/dates.js               date labels, grouping, due dates (pure, tested)
 src/details.js             Assign to / Hospital / Due buttons
 src/voice.js               voice path choice + Web Speech session (pure, tested)
+src/parse.js               who / hospital / due date from the words (pure, tested)
 src/db.js                  IndexedDB wrapper
 src/ui.js                  rendering + events, service worker registration
 sw.js                      offline cache
@@ -88,4 +91,4 @@ tests/                     node --test suites
 
 ## Privacy
 
-The app makes no network requests except to load its own files from GitHub Pages. It has no analytics, no accounts and no server. Task data, your team's names and hospital names are stored only on the device; none of them are in this repository.
+The app makes no network requests except to load its own files from GitHub Pages. It has no analytics, no accounts and no server. Task data and hospital names are stored only on the device. The only personal data in this repository is the team's first names in `src/config.js`, put there on purpose so they're buttons by default.

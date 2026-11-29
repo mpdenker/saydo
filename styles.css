@@ -172,7 +172,7 @@ main {
   position: fixed;
   left: 0; right: 0; bottom: 0;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;   /* mic in the middle, + to its right */
+  grid-template-columns: 1fr auto 1fr;   /* + in the middle, mic to its right */
   align-items: center;
   padding: 12px 0 calc(env(safe-area-inset-bottom) + 18px);
   pointer-events: none;
@@ -191,7 +191,7 @@ main {
   transition: transform .1s;
 }
 .fab:active { transform: scale(0.93); }
-#mic-btn { grid-column: 2; }
+#add-btn { grid-column: 2; }
 .fab.small {
   grid-column: 3;
   justify-self: start;
@@ -289,7 +289,7 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / 0.35); }
   resize: none;
   outline: none;
 }
-.hint { margin: 12px 16px 0; color: var(--text2); font-size: 15px; }
+.hint { margin: 12px 16px 0; color: var(--text2); font-size: 15px; white-space: pre-line; }
 
 .stamps {
   display: grid;

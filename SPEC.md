@@ -53,7 +53,7 @@ One page, no router. A segmented control at the top switches between the two lis
 | **Completed** | Done tasks under date headers ("Today", "Yesterday", "Mon, Nov 23"), newest first. Row: filled check, title (dimmed), "Added … · Done …". |
 | **Capture sheet** | Slides up from the mic button. Shows the live transcript (Web Speech) or a large text field (dictation/typing), plus Cancel and Add. Below the text: **Assign to** (one button per team member), **Hospital** (text field plus buttons for hospitals used before) and **Due** (Tomorrow, 1 week, 2 weeks, 1 month, each showing its actual date, or Custom for any date; a month from Jan 31 is the last day of February). All three are optional; tap a button again to clear it. |
 | **Edit sheet** | Tap a task: edit its title, assignee, hospital and due date. Shows the timestamps read-only. Has a Delete button. |
-| **Team sheet** | Opened from "Add your team" / "Edit team". The names, separated by commas. Saved only on the phone (not in the public code). |
+| **Team sheet** | Opened from "Edit team". The names, separated by commas. The default list is `APP.team` in `src/config.js` (approved to be in the public code); an edited list is saved on the phone and wins over the default. |
 | **Settings sheet** (gear icon) | Export, Import, voice mode (Auto / Web Speech / Keyboard dictation), storage status ("Persistent ✓" or "Best-effort"), app version. |
 | **Banners** | Bottom toast: "Added · Undo", "Deleted · Undo", "Imported 12, skipped 30", errors. |
 
@@ -91,7 +91,7 @@ Rules, enforced in `src/model.js` (pure functions, unit-tested):
 
 **IndexedDB:** database `saydo`, version 2: object store `tasks` with `keyPath: "id"` and an index on `completedAt`, plus `settings` (`keyPath: "key"`) holding the team list. Version 1 had only `tasks`; the upgrade adds `settings` and leaves tasks alone.
 
-**Team and hospitals stay on the phone.** The repo is public, so the team's names aren't in the code: you type them once in the Team sheet. The hospital buttons are built from hospitals on your existing tasks (most recent first), so nothing extra is stored for them. A few hundred tasks fit in memory, so the app loads everything at start and writes through on every change (`put`/`delete` in a transaction). A tiny promise wrapper; no library.
+**Team and hospitals.** The six team first names are the default list in `src/config.js`, so they're buttons with nothing to set up (you approved them being in the public repo). Hospitals stay on the phone: the hospital buttons are built from hospitals on your existing tasks (most recent first), so nothing extra is stored for them. A few hundred tasks fit in memory, so the app loads everything at start and writes through on every change (`put`/`delete` in a transaction). A tiny promise wrapper; no library.
 
 ---
 
@@ -129,6 +129,9 @@ tap mic
 
 "Fails" means any one of these:
 - an `error` event: `not-allowed`, `service-not-allowed`, `network`, `audio-capture`, `language-not-supported`
+- the microphone doesn't open within **10 s** (long enough to answer the first-time permission prompt). The first time this happens in a launch it only falls back for that one recording; the second time it counts as a failure.
+
+When the mic falls back, the sheet says why in plain words ("Live voice isn't available in this app on this iPhone", "Microphone access for this app is off", …) above the keyboard-dictation instruction.
 - **the deaf-session check:** `audiostart` fired but no `result` within 4 s **and** no `end`. That's the iOS 27 bug pattern. (Real silence also ends up here, which is fine: silence just shows "Didn't catch that.")
 
 "Unhealthy" lasts until the app is fully relaunched, because the iOS 27 bug only clears on force-quit. After 3 unhealthy launches in a row, Auto stops trying Web Speech until you pick it again in Settings. This keeps the mic button from making you wait 4 s every time on a phone where Web Speech is broken.
@@ -156,9 +159,24 @@ Web pages can't start iOS dictation themselves. The app can only put you one tap
 
 Your sequence: tap mic, tap keyboard mic, speak, tap Add. That's no typing, but two more taps than Web Speech. There's no reliable auto-save here: a page can't tell dictated text from typed text, so auto-saving after a pause would also cut off people who are typing.
 
+### 4.5 Auto-fill from what you say (`src/parse.js`)
+
+Your words are read for who, where and when, and those parts are taken out of the title. This applies to live voice, keyboard dictation and typing. The buttons light up as the words come in; a button you tap yourself is never overridden.
+
+| You say | Title | Assign | Hospital | Due |
+|---|---|---|---|---|
+| "Amir, bring the loaner scope to Mercy General by Friday" | Bring the loaner scope | Amir | Mercy General | the coming Friday |
+| "Have Keegan call the biomed manager at Northside Medical Center tomorrow" | Call the biomed manager | Keegan | Northside Medical Center | tomorrow |
+| "Call Amir about the order" | Call Amir about the order | none | none | none |
+
+- **Who:** a team name at the start ("Amir, …", "Lindsay needs to …"), after "have / for / assign to", or at the end (", Terry"). A name elsewhere ("call Amir") is left in the title. Speech spellings like "Lindsey" or "Ameer" are matched by sound.
+- **Where:** a hospital used before (full name, or its first word after at/to/from: "at Mercy"), or capitalized words ending in Hospital, Medical Center, General, Memorial, Health, Clinic and similar.
+- **When:** today, tomorrow, day after tomorrow, end of the week/month, next week/month, in N days/weeks/months, weekdays ("Friday" is the coming one, "next Friday" the one after), "December 15th", "the 3rd of January", "12/9". This replaces "no due-date parsing in v1" from the brief, at your request.
+- **After Add (from the mic) or after the voice pause:** the task is saved and the sheet shows it filled in ("Added") to confirm or edit, then Done. From +, it goes straight to the list unless words were moved into who/where/when, in which case you see the filled-in box first.
+
 ### 4.4 Typing
 
-The keyboard button next to the mic opens the same sheet without the dictation hint.
+The big **+** in the middle (you asked for it centered and larger) opens the same sheet without the dictation hint. The mic is the smaller button to its right.
 
 ---
 
@@ -230,6 +248,7 @@ src/details.js   the Assign to / Hospital / Due buttons in both sheets
 src/backup.js    export envelope, validate, merge
 src/db.js        IndexedDB wrapper
 src/voice.js     path choice, Web Speech session, health check
+src/parse.js     who / where / when out of the task's words
 src/ui.js        rendering + events
 icons/           PNGs + source SVG
 tests/*.test.js  node --test

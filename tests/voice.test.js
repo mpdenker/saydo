@@ -74,6 +74,16 @@ test('normal session: live text, then 2 s of quiet stops it and returns the text
   assert.deepEqual(ends, [{ outcome: 'text', text: 'Bring loaner scope to OR 3' }]);
 });
 
+test('onAudioStart fires when the microphone opens', (t) => {
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let opened = 0;
+  startSpeech({ Ctor: FakeRec, lang: 'en-US', onAudioStart: () => opened++, onEnd: () => {} });
+  FakeRec.last.emit('audiostart');
+  assert.equal(opened, 1);
+  assert.ok(START_MS >= 10_000, 'long enough to answer the first-time permission prompt');
+});
+
 test('deaf session (iOS 27 bug): audio starts, no result in 4 s -> fail', (t) => {
   const { rec, ends, tick } = session(t);
   rec.emit('audiostart');
@@ -84,7 +94,7 @@ test('deaf session (iOS 27 bug): audio starts, no result in 4 s -> fail', (t) =>
   assert.ok(rec.calls.includes('abort'));
 });
 
-test('mic never opens within 4 s -> fail', (t) => {
+test('mic never opens (START_MS) -> fail', (t) => {
   const { ends, tick } = session(t);
   tick(START_MS);
   assert.deepEqual(ends, [{ outcome: 'fail', reason: 'no-start' }]);

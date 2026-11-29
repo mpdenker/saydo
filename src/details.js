@@ -39,6 +39,8 @@ function section(title) {
  */
 export function createDetailsPicker(root, source) {
   let value = { assignee: null, hospital: null, due: null };
+  // Fields the user chose by hand. autofill() (from what was said) never overrides these.
+  let manual = { assignee: false, hospital: false, due: false };
 
   // Assign to
   const who = section('Assign to');
@@ -51,6 +53,7 @@ export function createDetailsPicker(root, source) {
   hospitalInput.setAttribute('autocapitalize', 'words');
   hospitalInput.setAttribute('aria-label', 'Hospital');
   hospitalInput.addEventListener('input', () => {
+    manual.hospital = true;
     value.hospital = cleanName(hospitalInput.value);
     renderHospitals();
   });
@@ -66,6 +69,7 @@ export function createDetailsPicker(root, source) {
   dateInput.type = 'date';
   dateInput.setAttribute('aria-label', 'Pick a due date');
   dateInput.addEventListener('change', () => {
+    manual.due = true;
     value.due = dateInput.value || null;
     renderDue();
   });
@@ -81,6 +85,7 @@ export function createDetailsPicker(root, source) {
     if (value.assignee && !names.some((n) => same(n, value.assignee))) names.push(value.assignee); // someone since removed
     const buttons = names.map((name) =>
       chip(name, same(name, value.assignee), () => {
+        manual.assignee = true;
         value.assignee = same(name, value.assignee) ? null : name;
         renderTeam();
       }));
@@ -94,6 +99,7 @@ export function createDetailsPicker(root, source) {
     const names = source.hospitals();
     where.chips.replaceChildren(...names.map((name) =>
       chip(name, same(name, value.hospital), () => {
+        manual.hospital = true;
         value.hospital = same(name, value.hospital) ? null : name;
         hospitalInput.value = value.hospital ?? '';
         renderHospitals();
@@ -105,6 +111,7 @@ export function createDetailsPicker(root, source) {
     const choices = dueChoices();
     const buttons = choices.map(({ key, label, date }) => {
       const b = chip(label, key === value.due, () => {
+        manual.due = true;
         value.due = key === value.due ? null : key;
         renderDue();
       }, 'two-line');
@@ -127,11 +134,31 @@ export function createDetailsPicker(root, source) {
     renderDue();
   }
 
+  const fill = (details) => {
+    value = { assignee: details.assignee ?? null, hospital: details.hospital ?? null, due: details.due ?? null };
+    hospitalInput.value = value.hospital ?? '';
+    render();
+  };
+
   return {
-    /** Fill the picker, e.g. with a task's current details, or with nulls for a new task. */
+    /** Fill with a task's details. They count as chosen, so autofill() leaves them alone. */
     set(details = {}) {
-      value = { assignee: details.assignee ?? null, hospital: details.hospital ?? null, due: details.due ?? null };
-      hospitalInput.value = value.hospital ?? '';
+      manual = { assignee: true, hospital: true, due: true };
+      fill(details);
+    },
+    /** Empty, for a new task: everything can be auto-filled. */
+    reset() {
+      manual = { assignee: false, hospital: false, due: false };
+      fill({});
+    },
+    /** Fill in what was found in the task's words, except fields the user picked by hand. */
+    autofill(found) {
+      const next = { ...value };
+      for (const field of ['assignee', 'hospital', 'due']) if (!manual[field]) next[field] = found[field] ?? null;
+      if (next.assignee === value.assignee && next.hospital === value.hospital && next.due === value.due) return;
+      const typing = document.activeElement === hospitalInput;
+      value = next;
+      if (!typing) hospitalInput.value = value.hospital ?? '';
       render();
     },
     get: () => ({ ...value }),

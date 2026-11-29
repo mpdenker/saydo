@@ -8,7 +8,8 @@ import {
 } from './model.js';
 import { formatStamp, groupCompleted, localDateKey, dueLabel, isOverdue } from './dates.js';
 import { createDetailsPicker } from './details.js';
-import { speechCtor, choosePath, startSpeech, createHealth } from './voice.js';
+import { speechCtor, choosePath, startSpeech, createHealth, MAX_BAD_LAUNCHES } from './voice.js';
+import { parseTask } from './parse.js';
 import * as db from './db.js';
 
 const $ = (id) => document.getElementById(id);
@@ -109,7 +110,7 @@ function render() {
   const frag = document.createDocumentFragment();
   if (state.view === 'active') {
     if (!active.length) {
-      frag.append(emptyState('Nothing to do', 'Tap the mic and say a task.'));
+      frag.append(emptyState('Nothing to do', 'Tap + to add a task, or the mic to say it.'));
     } else {
       const ul = el('ul', 'rows');
       for (const t of active) ul.append(rowFor(t, now));
@@ -251,13 +252,21 @@ async function toggleTask(id, li) {
 const voiceHealth = createHealth();
 const capture = { mode: 'type', session: null, reviewId: null };
 
-const KEYBOARD_HINT = 'Tap 🎙 on the keyboard and speak, then tap Add.';
-const FAIL_HINTS = {
-  'not-allowed': 'The microphone is blocked for this app. Tap the box, then 🎙 on the keyboard.',
-  'service-not-allowed': 'Voice input is off (Siri & Dictation). Tap the box, then 🎙 on the keyboard, or type.',
-  network: 'Voice input needs internet. Tap the box, then 🎙 on the keyboard.',
+const KEYBOARD_HINT = 'Tap the 🎙 key at the bottom of the keyboard, say the task, then tap Add.';
+// Why the mic opened the keyboard instead of live voice, in plain words (first line of the hint).
+const WHY = {
+  'no-speech-api': 'Live voice isn’t available in this app on this iPhone.',
+  offline: 'You’re offline, and live voice needs internet.',
+  failed: 'Live voice didn’t work a moment ago. Close and reopen the app to try it again.',
+  'bad-launches': 'Live voice hasn’t worked the last few times, so it’s off for now.',
+  'not-allowed': 'Microphone access for this app is off.',
+  'service-not-allowed': 'Live voice needs Siri & Dictation turned on in Settings.',
+  network: 'Live voice couldn’t reach Apple’s speech service.',
+  'audio-capture': 'The microphone is in use by something else.',
+  deaf: 'Live voice isn’t hearing anything (a known iOS bug). Close and reopen the app to try it again.',
+  'no-start': 'The microphone didn’t start.',
 };
-const failHint = (reason) => FAIL_HINTS[reason] ?? 'Voice input isn’t responding. Tap the box, then 🎙 on the keyboard.';
+const keyboardHint = (why) => `${WHY[why] ?? 'Live voice isn’t working right now.'}\n${KEYBOARD_HINT}`;
 
 function setCaptureMode(mode, hint = null) {
   capture.mode = mode;
@@ -268,6 +277,7 @@ function setCaptureMode(mode, hint = null) {
   $('capture-text').readOnly = mode === 'listening';
   $('capture-text').placeholder = mode === 'listening' ? 'Say the task…' : 'What needs doing?';
   $('listen-row').hidden = mode !== 'listening';
+  $('capture-text').rows = mode === 'review' ? 2 : 3;
   $('capture-hint').hidden = !hint;
   $('capture-hint').textContent = hint ?? '';
   $('capture-add').disabled = !cleanTitle($('capture-text').value).title;
@@ -279,7 +289,7 @@ function openCapture(mode = 'type', hint = null) {
   capture.session?.abort(); // never two recordings at once
   capture.reviewId = null;
   text.value = '';
-  capturePicker.set({});
+  capturePicker.reset();
   setCaptureMode(mode, hint);
   dlg.returnValue = '';
   dlg.showModal();
@@ -287,9 +297,18 @@ function openCapture(mode = 'type', hint = null) {
   if (mode !== 'listening') text.focus(); // inside the tap handler, so iOS raises the keyboard
 }
 
+// What the task's words say about who / where / when.
+const parseFor = (text) => parseTask(text, { team: state.team, hospitals: recentHospitals([...state.tasks.values()]) });
+
+let noStarts = 0; // live voice that never started this launch (the first one may be the permission prompt)
+
 // The mic button. Everything up to rec.start() runs inside this tap, which iOS requires.
 function onMic() {
   const Ctor = speechCtor();
+  const why = !Ctor ? 'no-speech-api'
+    : !navigator.onLine ? 'offline'
+    : voiceHealth.unhealthy ? 'failed'
+    : voiceHealth.badLaunches() >= MAX_BAD_LAUNCHES ? 'bad-launches' : null;
   const path = choosePath({
     hasSpeech: !!Ctor,
     online: navigator.onLine,
@@ -297,19 +316,26 @@ function onMic() {
     badLaunches: voiceHealth.badLaunches(),
   });
   if (path === 'dictation') {
-    openCapture('dictation', KEYBOARD_HINT);
+    openCapture('dictation', keyboardHint(why));
     return;
   }
-  openCapture('listening', 'Say the task. It saves when you pause.');
+  openCapture('listening', 'Starting the microphone…');
   capture.session = startSpeech({
     Ctor,
     lang: navigator.language || 'en-US',
+    onAudioStart: () => setHint('Listening. Say who, what, where and when, then pause.'),
     onText: (text) => {
       $('capture-text').value = text;
       $('capture-add').disabled = !cleanTitle(text).title;
+      capturePicker.autofill(parseFor(text)); // buttons light up as you talk
     },
     onEnd: onListenEnd,
   });
+}
+
+function setHint(text) {
+  $('capture-hint').hidden = !text;
+  $('capture-hint').textContent = text ?? '';
 }
 
 async function onListenEnd(result) {
@@ -317,8 +343,9 @@ async function onListenEnd(result) {
   if (result.outcome === 'cancelled' || !$('capture').open) return;
   if (result.outcome === 'fail') {
     console.warn('Web Speech failed:', result.reason);
-    voiceHealth.markUnhealthy(); // keyboard dictation for the rest of this launch
-    setCaptureMode('dictation', failHint(result.reason));
+    // A first "didn't start" can just be the permission prompt being answered slowly: try again next tap.
+    if (result.reason !== 'no-start' || ++noStarts >= 2) voiceHealth.markUnhealthy();
+    setCaptureMode('dictation', keyboardHint(result.reason));
     return;
   }
   if (result.outcome === 'empty') {
@@ -327,13 +354,24 @@ async function onListenEnd(result) {
     return;
   }
   voiceHealth.markHealthy();
-  // Save right away (with any buttons tapped while talking), then let the user assign it.
-  const saved = await saveNewTask(result.text, capturePicker.get());
-  if (!saved || !$('capture').open) return;
+  noStarts = 0;
+  const found = parseFor(result.text);
+  capturePicker.autofill(found);
+  await saveAndReview(found.title, capturePicker.get());
+}
+
+// Save the task now, then show it filled in ("Added") to confirm or edit.
+async function saveAndReview(title, details) {
+  const saved = await saveNewTask(title, details);
+  if (!saved || !$('capture').open) {
+    if (saved) showAddedToast(saved.task, saved.truncated); // sheet was closed meanwhile
+    return;
+  }
   capture.reviewId = saved.task.id;
   capture.truncated = saved.truncated;
   $('capture-text').value = saved.task.title;
-  setCaptureMode('review', 'Saved. Tap who it’s for, the hospital and due date, then Done.');
+  capturePicker.set(saved.task); // from here on, only taps change it
+  setCaptureMode('review', 'Saved. Check who, where and when, then tap Done.');
 }
 
 // Done in review mode: apply any changes to the saved task.
@@ -423,6 +461,7 @@ $('add-btn').addEventListener('click', () => openCapture('type'));
 
 // Sheets: Return closes the keyboard (so Assign / Hospital / Due come into view);
 // tapping the dimmed backdrop closes without saving (except in review, where the task is already saved).
+const KEEP_OPEN = Symbol('keep open');
 function wireSheet(dialog, textarea, submitBtn, onSubmit, onDismiss = () => {}) {
   textarea.addEventListener('input', () => {
     submitBtn.disabled = !cleanTitle(textarea.value).title;
@@ -444,7 +483,7 @@ function wireSheet(dialog, textarea, submitBtn, onSubmit, onDismiss = () => {}) 
   // time a fast second tap on + may already have reopened and cleared the sheet.)
   dialog.querySelector('form').addEventListener('submit', (e) => {
     textarea.blur();
-    if (e.submitter === submitBtn && !submitBtn.disabled) onSubmit(textarea.value);
+    if (e.submitter === submitBtn && !submitBtn.disabled && onSubmit(textarea.value) === KEEP_OPEN) e.preventDefault();
   });
 }
 // ---------- Assign / Hospital / Due, and the team list ----------
@@ -458,15 +497,31 @@ const capturePicker = createDetailsPicker($('capture-details'), pickerSource);
 const editPicker = createDetailsPicker($('edit-details'), pickerSource);
 
 // Details are read at the moment Add/Save is tapped, together with the text.
+// Add / Done. Returning KEEP_OPEN keeps the sheet up (to show the filled-in review).
 wireSheet($('capture'), $('capture-text'), $('capture-add'), (text) => {
-  const details = capturePicker.get();
-  if (capture.mode === 'review') return finishReview(text, details);
-  if (capture.mode === 'listening') { // Add tapped while talking: keep what's there
-    capture.session?.abort();
-    voiceHealth.markHealthy();
+  if (capture.mode === 'review') {
+    finishReview(text, capturePicker.get());
+    return;
   }
-  addTask(text, details);
+  if (capture.mode === 'listening') { // Add while talking: stop now and review what was heard
+    capture.session?.stop();
+    return KEEP_OPEN;
+  }
+  const found = parseFor(text);
+  capturePicker.autofill(found);
+  const details = capturePicker.get();
+  // From the mic, or when words were moved into who/where/when: show the filled-in box first.
+  if (capture.mode === 'dictation' || found.title !== cleanTitle(text).title) {
+    saveAndReview(found.title, details);
+    return KEEP_OPEN;
+  }
+  addTask(found.title, details);
 }, () => leaveCapture('dismiss'));
+
+// While typing or dictating, the buttons light up from the words.
+$('capture-text').addEventListener('input', () => {
+  if (capture.mode === 'type' || capture.mode === 'dictation') capturePicker.autofill(parseFor($('capture-text').value));
+});
 wireSheet($('edit'), $('edit-text'), $('edit-save'), (text) => saveEdit(state.editingId, text, editPicker.get()));
 
 function openTeam() {
@@ -556,7 +611,8 @@ async function start() {
       if (problem) console.warn(`Skipping stored task ${t?.id}: ${problem}`);
       else state.tasks.set(t.id, Object.freeze(t));
     }
-    state.team = parseTeam((await db.getSetting('team', [])).join(','));
+    // The team saved on this device, or the default list in config.js if it was never edited.
+    state.team = parseTeam((await db.getSetting('team', null) ?? APP.team).join(','));
   } catch (err) {
     console.error(err);
     showToast('Couldn’t open storage on this device.', null, null, 10_000);

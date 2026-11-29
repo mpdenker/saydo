@@ -7,6 +7,7 @@
 - [x] Step 2: manifest, icons, service worker, offline load *(offline load verified in a desktop browser with the server stopped)*
 - [x] Step 2: deploy to GitHub Pages; walk me through Add to Home Screen; show me running full-screen on my phone *(confirmed full-screen on the iPhone)*
 - [x] Added on request: Assign to (team buttons), Hospital, Due date on new and edited tasks *(checked in a browser; phone check pending)*
+- [x] Added on request: team names built in as buttons; voice auto-fills who / hospital / due and shows the filled-in box to confirm; + centered and bigger than the mic *(checked in a browser; phone check pending)*
 - [x] Step 3: mic button with Web Speech + automatic fallback to keyboard dictation *(checked in a browser: real mic-blocked failure, plus a stand-in recognizer for speech, pause, deaf session and nothing-said; the phone test is the next box)*
 - [ ] Step 3: voice-added task saves with undo banner; show me on my phone
 - [ ] Step 4: export/import JSON with no duplicates; tests
