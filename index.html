@@ -46,6 +46,7 @@
       <p id="capture-hint" class="hint" hidden></p>
       <textarea id="capture-text" rows="3" placeholder="What needs doing?" enterkeyhint="done"
                 autocapitalize="sentences" autocomplete="off" aria-label="Task"></textarea>
+      <div class="details" id="capture-details"></div>
     </form>
   </dialog>
 
@@ -58,10 +59,25 @@
         <button type="submit" value="save" id="edit-save" class="link strong">Save</button>
       </div>
       <textarea id="edit-text" rows="3" enterkeyhint="done" autocapitalize="sentences" aria-label="Task"></textarea>
+      <div class="details" id="edit-details"></div>
       <dl class="stamps">
         <dt>Added</dt><dd id="edit-created"></dd>
         <dt id="edit-done-label">Done</dt><dd id="edit-done"></dd>
       </dl>
+    </form>
+  </dialog>
+
+  <!-- Team list (saved only on this device) -->
+  <dialog id="team" class="sheet" aria-labelledby="team-title">
+    <form method="dialog" id="team-form">
+      <div class="sheet-bar">
+        <button type="submit" value="cancel" class="link" formnovalidate>Cancel</button>
+        <h2 id="team-title">Your Team</h2>
+        <button type="submit" value="save" id="team-save" class="link strong">Save</button>
+      </div>
+      <p class="hint">Who you assign tasks to, separated by commas. Saved only on this device.</p>
+      <textarea id="team-text" rows="4" placeholder="Alex, Sam, Jordan" autocapitalize="words"
+                autocomplete="off" aria-label="Team names"></textarea>
     </form>
   </dialog>
 

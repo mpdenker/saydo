@@ -51,8 +51,9 @@ One page, no router. A segmented control at the top switches between the two lis
 |---|---|
 | **Tasks** (default) | Active tasks, newest first. Each row: circle, title, "Added Tue, Nov 24, 3:41 PM". Big mic button at bottom center; a small keyboard button next to it for typing. |
 | **Completed** | Done tasks under date headers ("Today", "Yesterday", "Mon, Nov 23"), newest first. Row: filled check, title (dimmed), "Added … · Done …". |
-| **Capture sheet** | Slides up from the mic button. Shows the live transcript (Web Speech) or a large text field (dictation/typing), plus Cancel and Add. |
-| **Edit sheet** | Tap a task: edit its title. Shows the timestamps read-only. Has a Delete button. |
+| **Capture sheet** | Slides up from the mic button. Shows the live transcript (Web Speech) or a large text field (dictation/typing), plus Cancel and Add. Below the text: **Assign to** (one button per team member), **Hospital** (text field plus buttons for hospitals used before) and **Due** (Today, Tomorrow, the coming Friday, next Monday, Other date…). All three are optional; tap a button again to clear it. |
+| **Edit sheet** | Tap a task: edit its title, assignee, hospital and due date. Shows the timestamps read-only. Has a Delete button. |
+| **Team sheet** | Opened from "Add your team" / "Edit team". The names, separated by commas. Saved only on the phone (not in the public code). |
 | **Settings sheet** (gear icon) | Export, Import, voice mode (Auto / Web Speech / Keyboard dictation), storage status ("Persistent ✓" or "Best-effort"), app version. |
 | **Banners** | Bottom toast: "Added · Undo", "Deleted · Undo", "Imported 12, skipped 30", errors. |
 
@@ -68,9 +69,14 @@ Empty states: Tasks shows "Tap the mic and say a task." Completed shows "Finishe
   id:          "3f1c…",                     // crypto.randomUUID(), never changes
   title:       "Email Prof. Lee about lab", // trimmed, 1–500 chars
   createdAt:   "2026-11-24T23:41:07.512Z",  // UTC ISO 8601, set once, never edited
-  completedAt: null                         // or a UTC ISO string
+  completedAt: null,                        // or a UTC ISO string
+  assignee:    "Alex",                      // a team member's name, or null
+  hospital:    "Mercy General",             // free text, or null
+  due:         "2026-11-27"                 // a calendar day (no time, no zone), or null
 }
 ```
+
+`due` is a day rather than an instant: "due Friday" should stay Friday even if the phone changes time zone, so it's stored as `YYYY-MM-DD` and compared with today's local date. A task is **overdue** when its due day is before today; the row then shows "Overdue Wed, Nov 25" in red (open tasks only).
 
 Rules, enforced in `src/model.js` (pure functions, unit-tested):
 
@@ -78,10 +84,14 @@ Rules, enforced in `src/model.js` (pure functions, unit-tested):
 - `renameTask(task, title)` returns a copy with only `title` changed. **There is no function that changes `createdAt`.** Import also never overwrites an existing task's `createdAt` (see §6).
 - `completeTask(task, now)` sets `completedAt = now`. Completing an already-completed task is a no-op, so a double tap can't move the timestamp.
 - `uncompleteTask(task)` sets `completedAt = null`; `createdAt` is untouched (default from "Open").
+- `setDetails(task, { assignee, hospital, due })` returns a copy with only those three changed. Names are trimmed and capped at 80 characters; an impossible date ("2026-02-30") becomes null.
+- Tasks saved before these fields existed (v0.1) load with all three as null.
 - Titles: trim, collapse runs of whitespace, reject empty, cap at 500 characters.
 - Timestamps are stored in UTC; everything shown on screen uses the phone's time zone via `Intl.DateTimeFormat`.
 
-**IndexedDB:** database `saydo`, version 1, one object store `tasks` with `keyPath: "id"` and an index on `completedAt`. A few hundred tasks fit in memory, so the app loads everything at start and writes through on every change (`put`/`delete` in a transaction). A tiny promise wrapper; no library.
+**IndexedDB:** database `saydo`, version 2: object store `tasks` with `keyPath: "id"` and an index on `completedAt`, plus `settings` (`keyPath: "key"`) holding the team list. Version 1 had only `tasks`; the upgrade adds `settings` and leaves tasks alone.
+
+**Team and hospitals stay on the phone.** The repo is public, so the team's names aren't in the code: you type them once in the Team sheet. The hospital buttons are built from hospitals on your existing tasks (most recent first), so nothing extra is stored for them. A few hundred tasks fit in memory, so the app loads everything at start and writes through on every change (`put`/`delete` in a transaction). A tiny promise wrapper; no library.
 
 ---
 
@@ -132,7 +142,7 @@ Feature detection alone isn't enough: WebKit has shipped the constructor in cont
 3. The capture sheet shows the live transcript as it arrives.
 4. **Stop** on: tap the mic again, **2 s with no new result**, or a 60 s hard cap.
 5. On stop, take the final transcript (or the last interim one if `stop()` never produced a final). If it's non-empty → save the task right away and show "Added · Undo" for 5 s. If it's empty → "Didn't catch that" and nothing is saved.
-6. Tap the new row to fix its wording.
+6. After saving, the sheet stays open on the new task with Assign to / Hospital / Due, so assigning is one more tap; Done closes it. Any button tapped there is saved to that task. The title can be fixed in the same sheet.
 
 ### 4.3 Dictation path (fallback, likely the everyday path)
 
@@ -214,7 +224,8 @@ It opens the iOS share sheet (`navigator.share({ files })`), where you can pick 
 index.html  styles.css  manifest.webmanifest  sw.js
 src/config.js    name, version, colors (the "one place")
 src/model.js     pure task functions
-src/dates.js     formatting + groupCompleted
+src/dates.js     formatting + groupCompleted + due-date labels
+src/details.js   the Assign to / Hospital / Due buttons in both sheets
 src/backup.js    export envelope, validate, merge
 src/db.js        IndexedDB wrapper
 src/voice.js     path choice, Web Speech session, health check

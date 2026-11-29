@@ -1,0 +1,135 @@
+// The "Assign to / Hospital / Due" part of the New Task and Edit sheets.
+// One picker per sheet; it builds its own buttons and keeps { assignee, hospital, due }.
+// Tap a button to choose it; tap it again to clear it. Every field is optional.
+
+import { cleanName } from './model.js';
+import { dueChoices, dueLabel } from './dates.js';
+
+const same = (a, b) => a != null && b != null && a.toLowerCase() === b.toLowerCase();
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function chip(label, pressed, onClick, className = '') {
+  const b = el('button', `chip ${className}`.trim(), label);
+  b.type = 'button'; // inside a <form>: never submit
+  b.setAttribute('aria-pressed', String(pressed));
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function section(title) {
+  const sec = el('section', 'field');
+  const h = el('h3', null, title);
+  const chips = el('div', 'chips');
+  chips.setAttribute('role', 'group');
+  chips.setAttribute('aria-label', title);
+  sec.append(h);
+  return { sec, chips };
+}
+
+/**
+ * @param {HTMLElement} root  empty container inside the sheet
+ * @param {{ team: () => string[], hospitals: () => string[], editTeam: () => void }} source
+ */
+export function createDetailsPicker(root, source) {
+  let value = { assignee: null, hospital: null, due: null };
+
+  // Assign to
+  const who = section('Assign to');
+  who.sec.append(who.chips);
+
+  // Hospital: a text field plus buttons for hospitals used before
+  const where = section('Hospital');
+  const hospitalInput = el('input', 'field-input');
+  Object.assign(hospitalInput, { type: 'text', placeholder: 'Hospital name', autocomplete: 'off', enterKeyHint: 'done' });
+  hospitalInput.setAttribute('autocapitalize', 'words');
+  hospitalInput.setAttribute('aria-label', 'Hospital');
+  hospitalInput.addEventListener('input', () => {
+    value.hospital = cleanName(hospitalInput.value);
+    renderHospitals();
+  });
+  hospitalInput.addEventListener('keydown', (e) => {
+    // Return closes the keyboard. (In a form, it would otherwise "click" the first button: Cancel.)
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); hospitalInput.blur(); }
+  });
+  where.sec.append(hospitalInput, where.chips);
+
+  // Due: quick picks plus any other date
+  const due = section('Due');
+  const dateInput = el('input');
+  dateInput.type = 'date';
+  dateInput.setAttribute('aria-label', 'Pick a due date');
+  dateInput.addEventListener('change', () => {
+    value.due = dateInput.value || null;
+    renderDue();
+  });
+  // On desktop browsers the invisible date field needs an explicit open; iOS opens it on tap anyway.
+  dateInput.addEventListener('click', () => { try { dateInput.showPicker?.(); } catch {} });
+  due.sec.append(due.chips);
+
+  root.replaceChildren(who.sec, where.sec, due.sec);
+
+  function renderTeam() {
+    const team = source.team();
+    const names = [...team];
+    if (value.assignee && !names.some((n) => same(n, value.assignee))) names.push(value.assignee); // someone since removed
+    const buttons = names.map((name) =>
+      chip(name, same(name, value.assignee), () => {
+        value.assignee = same(name, value.assignee) ? null : name;
+        renderTeam();
+      }));
+    buttons.push(team.length
+      ? chip('Edit team', false, source.editTeam, 'ghost')
+      : chip('＋ Add your team', false, source.editTeam, 'ghost'));
+    who.chips.replaceChildren(...buttons);
+  }
+
+  function renderHospitals() {
+    const names = source.hospitals();
+    where.chips.replaceChildren(...names.map((name) =>
+      chip(name, same(name, value.hospital), () => {
+        value.hospital = same(name, value.hospital) ? null : name;
+        hospitalInput.value = value.hospital ?? '';
+        renderHospitals();
+      })));
+    where.chips.hidden = !names.length;
+  }
+
+  function renderDue() {
+    const choices = dueChoices();
+    const buttons = choices.map(({ key, label }) =>
+      chip(label, key === value.due, () => {
+        value.due = key === value.due ? null : key;
+        renderDue();
+      }));
+    const custom = value.due && !choices.some((c) => c.key === value.due);
+    const other = el('label', 'chip date-chip', custom ? dueLabel(value.due) : 'Other date…');
+    other.setAttribute('aria-pressed', String(!!custom));
+    dateInput.value = value.due ?? '';
+    other.append(dateInput);
+    buttons.push(other);
+    due.chips.replaceChildren(...buttons);
+  }
+
+  function render() {
+    renderTeam();
+    renderHospitals();
+    renderDue();
+  }
+
+  return {
+    /** Fill the picker, e.g. with a task's current details, or with nulls for a new task. */
+    set(details = {}) {
+      value = { assignee: details.assignee ?? null, hospital: details.hospital ?? null, due: details.due ?? null };
+      hospitalInput.value = value.hospital ?? '';
+      render();
+    },
+    get: () => ({ ...value }),
+    refresh: render, // after the team list changes
+  };
+}

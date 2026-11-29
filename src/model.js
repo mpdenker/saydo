@@ -1,13 +1,19 @@
 // Pure task functions. No DOM, no storage: everything here is unit-tested.
 //
-// A task is { id, title, createdAt, completedAt }.
+// A task is { id, title, createdAt, completedAt, assignee, hospital, due }.
 // - createdAt is set once in createTask(). No function in this file changes it.
 // - Timestamps are UTC ISO 8601 strings ("2026-11-24T23:41:07.512Z").
+// - assignee and hospital are names or null.
+// - due is a calendar day ("2026-11-27") or null. It's a day, not an instant, so it has
+//   no time zone: "due Friday" stays Friday wherever the phone is.
 
 export const MAX_TITLE = 500;
+export const MAX_NAME = 80;
+export const MAX_TEAM = 20;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** Date | number | ISO string -> canonical UTC ISO string. */
 export function toISO(when) {
@@ -31,10 +37,73 @@ export function cleanTitle(raw) {
   return { title: cut + '…', truncated: true };
 }
 
-export function createTask(rawTitle, now = new Date(), id = crypto.randomUUID()) {
+/** A person or hospital name: whitespace collapsed, capped, null when blank. */
+export function cleanName(raw) {
+  if (typeof raw !== 'string') return null;
+  const name = raw.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME).trim();
+  return name || null;
+}
+
+/** True for a real calendar day written as "YYYY-MM-DD" (so "2026-02-30" is false). */
+export function isDayKey(s) {
+  const m = typeof s === 'string' && DAY_RE.exec(s);
+  if (!m) return false;
+  const [y, mo, d] = m.slice(1).map(Number);
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
+}
+
+/** { assignee, hospital, due } with every field cleaned; anything invalid becomes null. */
+export function cleanDetails({ assignee = null, hospital = null, due = null } = {}) {
+  return { assignee: cleanName(assignee), hospital: cleanName(hospital), due: isDayKey(due) ? due : null };
+}
+
+export function createTask(rawTitle, now = new Date(), id = crypto.randomUUID(), details = {}) {
   const { title } = cleanTitle(rawTitle);
   if (!title) throw new Error('Task title is empty');
-  return Object.freeze({ id, title, createdAt: toISO(now), completedAt: null });
+  return Object.freeze({ id, title, createdAt: toISO(now), completedAt: null, ...cleanDetails(details) });
+}
+
+/** Returns a copy with assignee, hospital and due replaced (or the same task if nothing changed). */
+export function setDetails(task, details) {
+  const next = cleanDetails(details);
+  if (next.assignee === task.assignee && next.hospital === task.hospital && next.due === task.due) return task;
+  return Object.freeze({ ...task, ...next });
+}
+
+/** Tasks saved before assignee/hospital/due existed get those fields as null. */
+export function withDefaults(t) {
+  if (!t || typeof t !== 'object') return t;
+  return { ...t, assignee: t.assignee ?? null, hospital: t.hospital ?? null, due: t.due ?? null };
+}
+
+/** "Alex, Sam\nJordan" -> ["Alex", "Sam", "Jordan"]: split on commas or new lines, no blanks or repeats. */
+export function parseTeam(text) {
+  const seen = new Set();
+  const team = [];
+  for (const part of String(text ?? '').split(/[,\n]/)) {
+    const name = cleanName(part);
+    if (name && !seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      team.push(name);
+    }
+  }
+  return team.slice(0, MAX_TEAM);
+}
+
+/** Hospitals used on earlier tasks, most recently added first, no repeats (ignoring case). */
+export function recentHospitals(tasks, limit = 8) {
+  const seen = new Set();
+  const out = [];
+  for (const t of [...tasks].sort(byNewest('createdAt'))) {
+    const key = t.hospital?.toLowerCase();
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      out.push(t.hospital);
+      if (out.length === limit) break;
+    }
+  }
+  return out;
 }
 
 /** Returns a copy with only the title changed. Empty titles are rejected. */
@@ -84,5 +153,10 @@ export function validateTask(t) {
     if (typeof t.completedAt !== 'string' || !ISO_RE.test(t.completedAt) || Number.isNaN(Date.parse(t.completedAt)))
       return 'completedAt is not null or a UTC ISO timestamp';
   }
+  for (const field of ['assignee', 'hospital']) {
+    const v = t[field];
+    if (v != null && (typeof v !== 'string' || cleanName(v) !== v)) return `${field} is not null or a name`;
+  }
+  if (t.due != null && !isDayKey(t.due)) return 'due is not null or a YYYY-MM-DD day';
   return null;
 }

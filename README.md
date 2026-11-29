@@ -1,6 +1,6 @@
 # Saydo
 
-A task manager you install on your iPhone home screen from Safari. You add tasks by voice, check them off, and finished tasks move to a Completed list grouped by day. Every task shows when it was added, and completed tasks also show when they were finished.
+A task manager you install on your iPhone home screen from Safari. You add tasks by voice, assign them to someone on your team, tag the hospital and pick a due date, check them off, and finished tasks move to a Completed list grouped by day. Every task shows when it was added, and completed tasks also show when they were finished.
 
 It's a plain HTML/CSS/JavaScript web app with no framework, no build step, no runtime dependencies, and no backend. Your tasks live in IndexedDB on your phone and never leave it.
 
@@ -11,11 +11,12 @@ It's a plain HTML/CSS/JavaScript web app with no framework, no build step, no ru
 | Step | What | State |
 |---|---|---|
 | 1 | Task model, IndexedDB, Tasks + Completed lists, typed add, check-off, tests | ✅ done |
-| 2 | Manifest, icons, service worker (offline), GitHub Pages | ✅ deployed · install on phone pending |
+| 2 | Manifest, icons, service worker (offline), GitHub Pages | ✅ done · installed on iPhone |
+| + | Assign to, hospital, due date | ✅ done |
 | 3 | Voice add (Web Speech + keyboard-dictation fallback) | not started |
 | 4 | Export/import, delete with undo, settings, polish | not started |
 
-Right now you add tasks with the **+** button and type (or use the keyboard's dictation mic). The design is in [SPEC.md](SPEC.md) and progress is tracked in [CHECKLIST.md](CHECKLIST.md).
+Right now you add tasks with the **+** button and type (or use the keyboard's dictation mic). Under the text you can tap who it's assigned to, type or tap a hospital, and tap a due date. The first time, tap **Add your team** and enter the names separated by commas; they're saved only on your phone. The design is in [SPEC.md](SPEC.md) and progress is tracked in [CHECKLIST.md](CHECKLIST.md).
 
 ## Install on your iPhone
 
@@ -46,6 +47,7 @@ npm test
 
 This uses Node's built-in test runner (Node 18 or newer) with no packages to install. The suite runs three times: in your time zone, `Asia/Tokyo` and `America/Los_Angeles`. It covers:
 - `tests/model.test.js`: createdAt never changes; completedAt is set and cleared correctly; ordering; validation.
+- `tests/details.test.js`: assignee, hospital and due date: cleaning, validation, old tasks without them, team parsing, due labels, overdue, quick picks.
 - `tests/dates.test.js`: Today/Yesterday grouping across midnight, time zones, DST days and year boundaries.
 - `tests/pwa.test.js`: every app file is in the service worker's cache list, versions match, and the app name is consistent.
 
@@ -71,7 +73,8 @@ Pages rebuilds in about a minute. **When you change any app file**, bump the ver
 index.html, styles.css     the page
 src/config.js              name + version
 src/model.js               task rules (pure, tested)
-src/dates.js               date labels + grouping (pure, tested)
+src/dates.js               date labels, grouping, due dates (pure, tested)
+src/details.js             Assign to / Hospital / Due buttons
 src/db.js                  IndexedDB wrapper
 src/ui.js                  rendering + events, service worker registration
 sw.js                      offline cache
@@ -83,4 +86,4 @@ tests/                     node --test suites
 
 ## Privacy
 
-The app makes no network requests except to load its own files from GitHub Pages. It has no analytics, no accounts and no server. Task data is stored only on the device.
+The app makes no network requests except to load its own files from GitHub Pages. It has no analytics, no accounts and no server. Task data, your team's names and hospital names are stored only on the device; none of them are in this repository.

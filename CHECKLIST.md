@@ -5,7 +5,8 @@
 - [x] Step 1: Tasks list, typed add, check-off moves to Completed with date headers; show me in a browser
 - [x] Step 1: tests: createdAt never changes, completedAt set and cleared correctly, date grouping across midnight and time zones
 - [x] Step 2: manifest, icons, service worker, offline load *(offline load verified in a desktop browser with the server stopped)*
-- [ ] Step 2: deploy to GitHub Pages; walk me through Add to Home Screen; show me running full-screen on my phone *(deployed; install on phone is next)*
+- [x] Step 2: deploy to GitHub Pages; walk me through Add to Home Screen; show me running full-screen on my phone *(confirmed full-screen on the iPhone)*
+- [x] Added on request: Assign to (team buttons), Hospital, Due date on new and edited tasks *(checked in a browser; phone check pending)*
 - [ ] Step 3: mic button with Web Speech + automatic fallback to keyboard dictation
 - [ ] Step 3: voice-added task saves with undo banner; show me on my phone
 - [ ] Step 4: export/import JSON with no duplicates; tests

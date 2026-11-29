@@ -3,10 +3,11 @@
 
 import { APP } from './config.js';
 import {
-  cleanTitle, createTask, renameTask, completeTask, uncompleteTask,
-  activeTasks, validateTask,
+  cleanTitle, createTask, renameTask, setDetails, completeTask, uncompleteTask,
+  activeTasks, validateTask, withDefaults, parseTeam, recentHospitals,
 } from './model.js';
-import { formatStamp, groupCompleted, localDateKey } from './dates.js';
+import { formatStamp, groupCompleted, localDateKey, dueLabel, isOverdue } from './dates.js';
+import { createDetailsPicker } from './details.js';
 import * as db from './db.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +20,7 @@ const state = {
   view: 'active',     // 'active' | 'done'
   editingId: null,
   todayKey: localDateKey(new Date()),
+  team: [],           // names, saved only on this device (settings store)
 };
 
 // ---------- Rendering ----------
@@ -45,6 +47,21 @@ function metaFor(task, now) {
   return meta;
 }
 
+// "Alex · Mercy General · Due Tomorrow"; overdue dates in red while the task is open.
+function tagsFor(task, now) {
+  const parts = [];
+  if (task.assignee) parts.push(el('span', 'who', task.assignee));
+  if (task.hospital) parts.push(el('span', 'where', task.hospital));
+  if (task.due) {
+    const late = !task.completedAt && isOverdue(task.due, now);
+    parts.push(el('span', late ? 'stamp overdue' : 'stamp', `${late ? 'Overdue' : 'Due'} ${dueLabel(task.due, now)}`));
+  }
+  if (!parts.length) return null;
+  const tags = el('span', 'tags');
+  parts.forEach((p, i) => tags.append(...(i ? [' · ', p] : [p])));
+  return tags;
+}
+
 function rowFor(task, now) {
   const shown = state.pending.get(task.id) ?? task;
   const li = el('li', 'row');
@@ -60,7 +77,10 @@ function rowFor(task, now) {
   const body = el('button', 'body');
   body.type = 'button';
   body.setAttribute('aria-label', `Edit “${task.title}”`);
-  body.append(el('span', 'title', task.title), metaFor(task, now));
+  body.append(el('span', 'title', task.title));
+  const tags = tagsFor(shown, now);
+  if (tags) body.append(tags);
+  body.append(metaFor(task, now));
 
   li.append(check, body);
   return li;
@@ -148,10 +168,10 @@ $('toast-action').addEventListener('click', async () => {
 
 // ---------- Actions ----------
 
-async function addTask(raw) {
+async function addTask(raw, details = {}) {
   const { title, truncated } = cleanTitle(raw);
   if (!title) return;
-  const task = createTask(title);
+  const task = createTask(title, new Date(), crypto.randomUUID(), details);
   try {
     await db.putTask(task);
   } catch (err) {
@@ -163,7 +183,8 @@ async function addTask(raw) {
   state.view = 'active';
   render();
   document.querySelector(`.row[data-id="${task.id}"]`)?.classList.add('new');
-  showToast(truncated ? 'Added (shortened to 500 characters)' : 'Added', 'Undo', async () => {
+  const added = task.assignee ? `Added for ${task.assignee}` : 'Added';
+  showToast(truncated ? `${added} (shortened to 500 characters)` : added, 'Undo', async () => {
     try {
       await db.deleteTask(task.id);
       state.tasks.delete(task.id);
@@ -211,7 +232,9 @@ function openCapture() {
   const text = $('capture-text');
   text.value = '';
   $('capture-add').disabled = true;
+  capturePicker.set({});
   dlg.showModal();
+  dlg.scrollTop = 0;
   text.focus(); // inside the tap handler, so iOS raises the keyboard
 }
 
@@ -225,18 +248,20 @@ function openEdit(id) {
   $('edit-done').textContent = task.completedAt ? formatStamp(task.completedAt, now) : '';
   $('edit-done').hidden = $('edit-done-label').hidden = !task.completedAt;
   $('edit-save').disabled = false;
+  editPicker.set(task);
   $('edit').showModal();
+  $('edit').scrollTop = 0;
 }
 
-async function saveEdit(id, text) {
+async function saveEdit(id, text, details) {
   const task = state.tasks.get(id);
   state.editingId = null;
   if (!task) return;
   let updated;
   try {
-    updated = renameTask(task, text);
+    updated = setDetails(renameTask(task, text), details);
   } catch {
-    return; // empty title (Save is disabled for it anyway): keep the old title
+    return; // empty title (Save is disabled for it anyway): keep the old task
   }
   if (updated === task) return;
   try {
@@ -266,7 +291,8 @@ $('list').addEventListener('click', (e) => {
 
 $('add-btn').addEventListener('click', openCapture);
 
-// Sheets: Return key submits; tapping the dimmed backdrop cancels.
+// Sheets: Return closes the keyboard (so Assign / Hospital / Due come into view);
+// tapping the dimmed backdrop cancels.
 function wireSheet(dialog, textarea, submitBtn, onSubmit) {
   textarea.addEventListener('input', () => {
     submitBtn.disabled = !cleanTitle(textarea.value).title;
@@ -274,7 +300,7 @@ function wireSheet(dialog, textarea, submitBtn, onSubmit) {
   textarea.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      if (!submitBtn.disabled) dialog.querySelector('form').requestSubmit(submitBtn);
+      textarea.blur();
     }
   });
   dialog.addEventListener('click', (e) => {
@@ -287,8 +313,41 @@ function wireSheet(dialog, textarea, submitBtn, onSubmit) {
     if (e.submitter === submitBtn && !submitBtn.disabled) onSubmit(textarea.value);
   });
 }
-wireSheet($('capture'), $('capture-text'), $('capture-add'), addTask);
-wireSheet($('edit'), $('edit-text'), $('edit-save'), (text) => saveEdit(state.editingId, text));
+// ---------- Assign / Hospital / Due, and the team list ----------
+
+const pickerSource = {
+  team: () => state.team,
+  hospitals: () => recentHospitals([...state.tasks.values()]),
+  editTeam: openTeam,
+};
+const capturePicker = createDetailsPicker($('capture-details'), pickerSource);
+const editPicker = createDetailsPicker($('edit-details'), pickerSource);
+
+// Details are read at the moment Add/Save is tapped, together with the text.
+wireSheet($('capture'), $('capture-text'), $('capture-add'), (text) => addTask(text, capturePicker.get()));
+wireSheet($('edit'), $('edit-text'), $('edit-save'), (text) => saveEdit(state.editingId, text, editPicker.get()));
+
+function openTeam() {
+  $('team-text').value = state.team.join(', ');
+  $('team').showModal();
+  $('team-text').focus();
+}
+
+$('team').addEventListener('click', (e) => { if (e.target === $('team')) $('team').close('cancel'); });
+$('team-form').addEventListener('submit', async (e) => {
+  if (e.submitter !== $('team-save')) return;
+  const team = parseTeam($('team-text').value);
+  try {
+    await db.putSetting('team', team);
+  } catch (err) {
+    console.error(err);
+    showToast('Couldn’t save the team. Try again.');
+    return;
+  }
+  state.team = team;
+  capturePicker.refresh();
+  editPicker.refresh();
+});
 
 // "Today" / "Yesterday" go stale overnight; refresh when the app comes back or the day changes.
 function refreshIfNewDay() {
@@ -349,11 +408,13 @@ async function start() {
   document.title = APP.name;
   $('app-name').textContent = APP.name;
   try {
-    for (const t of await db.getAllTasks()) {
+    for (const stored of await db.getAllTasks()) {
+      const t = withDefaults(stored); // tasks from before assignee/hospital/due get nulls
       const problem = validateTask(t);
       if (problem) console.warn(`Skipping stored task ${t?.id}: ${problem}`);
-      else state.tasks.set(t.id, t);
+      else state.tasks.set(t.id, Object.freeze(t));
     }
+    state.team = parseTeam((await db.getSetting('team', [])).join(','));
   } catch (err) {
     console.error(err);
     showToast('Couldn’t open storage on this device.', null, null, 10_000);

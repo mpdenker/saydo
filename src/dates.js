@@ -66,3 +66,45 @@ export function groupCompleted(tasks, now = new Date(), timeZone = deviceTimeZon
   }
   return groups;
 }
+
+// ---------- Due dates ----------
+// A due date is a calendar day key ("2026-11-27"), compared with today's key in the phone's zone.
+
+const keyFromDayNumber = (n) => new Date(n * DAY_MS).toISOString().slice(0, 10);
+
+/** The day key `n` days after `key` (negative goes back). */
+export const addDays = (key, n) => keyFromDayNumber(dayNumber(key) + n);
+
+/** "Today" / "Tomorrow" / "Yesterday" / "Fri, Nov 27" / "Fri, Nov 27, 2027". */
+export function dueLabel(key, now = new Date(), timeZone = deviceTimeZone(), locale = 'en-US') {
+  const diff = dayNumber(key) - dayNumber(localDateKey(now, timeZone));
+  if (diff === 1) return 'Tomorrow';
+  return dayLabel(key, now, timeZone, locale); // handles Today, Yesterday and the year
+}
+
+/** True when the due day is before today (a task due today isn't overdue yet). */
+export function isOverdue(key, now = new Date(), timeZone = deviceTimeZone()) {
+  return dayNumber(key) < dayNumber(localDateKey(now, timeZone));
+}
+
+/**
+ * Quick picks for the due-date buttons: Today, Tomorrow, the coming Friday and the
+ * next Monday, in date order, skipping repeats. Returns [{ key, label }].
+ */
+export function dueChoices(now = new Date(), timeZone = deviceTimeZone(), locale = 'en-US') {
+  const today = localDateKey(now, timeZone);
+  const weekday = new Date(dayNumber(today) * DAY_MS).getUTCDay(); // 0 = Sunday
+  const daysUntil = (target) => ((target - weekday + 7) % 7) || 7;   // strictly after today
+  const keys = [today, addDays(today, 1), addDays(today, daysUntil(5)), addDays(today, daysUntil(1))];
+  const short = { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' };
+  const seen = new Set();
+  const out = [];
+  for (const [i, key] of keys.entries()) {
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow'
+      : fmt(locale, short).format(new Date(dayNumber(key) * DAY_MS));
+    out.push({ key, label });
+  }
+  return out.sort((a, b) => (a.key < b.key ? -1 : 1));
+}
