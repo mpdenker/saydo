@@ -45,6 +45,19 @@ body {
 
 button { font: inherit; color: inherit; cursor: pointer; }
 
+/* Like a native app: dragging a finger over text never highlights it for copy/paste,
+   and holding text doesn't bring up the copy menu. Typing fields still allow it. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+input, textarea {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 /* ---------- Header ---------- */
 
 .top {
