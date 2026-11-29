@@ -87,24 +87,27 @@ export function isOverdue(key, now = new Date(), timeZone = deviceTimeZone()) {
   return dayNumber(key) < dayNumber(localDateKey(now, timeZone));
 }
 
+/** The day key `n` calendar months after `key`. Clamps to the month's last day: Jan 31 + 1 month = Feb 28 (or 29). */
+export function addMonths(key, n) {
+  const [y, m, d] = key.split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + n, 1));
+  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  first.setUTCDate(Math.min(d, lastDay));
+  return first.toISOString().slice(0, 10);
+}
+
 /**
- * Quick picks for the due-date buttons: Today, Tomorrow, the coming Friday and the
- * next Monday, in date order, skipping repeats. Returns [{ key, label }].
+ * Quick picks for the due-date buttons, counted from today's local date:
+ * Tomorrow, 1 week, 2 weeks, 1 month. Returns [{ key, label, date }], where
+ * date is the actual day shown under the label ("Sat, Dec 5").
  */
 export function dueChoices(now = new Date(), timeZone = deviceTimeZone(), locale = 'en-US') {
   const today = localDateKey(now, timeZone);
-  const weekday = new Date(dayNumber(today) * DAY_MS).getUTCDay(); // 0 = Sunday
-  const daysUntil = (target) => ((target - weekday + 7) % 7) || 7;   // strictly after today
-  const keys = [today, addDays(today, 1), addDays(today, daysUntil(5)), addDays(today, daysUntil(1))];
-  const short = { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' };
-  const seen = new Set();
-  const out = [];
-  for (const [i, key] of keys.entries()) {
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow'
-      : fmt(locale, short).format(new Date(dayNumber(key) * DAY_MS));
-    out.push({ key, label });
-  }
-  return out.sort((a, b) => (a.key < b.key ? -1 : 1));
+  const picks = [
+    ['Tomorrow', addDays(today, 1)],
+    ['1 week', addDays(today, 7)],
+    ['2 weeks', addDays(today, 14)],
+    ['1 month', addMonths(today, 1)],
+  ];
+  return picks.map(([label, key]) => ({ key, label, date: dayLabel(key, now, timeZone, locale) }));
 }

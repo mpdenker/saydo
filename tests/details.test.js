@@ -5,7 +5,7 @@ import {
   createTask, setDetails, renameTask, completeTask, uncompleteTask, validateTask, withDefaults,
   cleanName, isDayKey, parseTeam, recentHospitals, MAX_NAME,
 } from '../src/model.js';
-import { dueLabel, isOverdue, dueChoices, addDays } from '../src/dates.js';
+import { dueLabel, isOverdue, dueChoices, addDays, addMonths } from '../src/dates.js';
 
 const T0 = new Date('2026-11-24T15:00:00.000Z');
 const later = (min) => new Date(T0.getTime() + min * 60_000);
@@ -103,17 +103,29 @@ test('isOverdue: only days before today', () => {
   assert.equal(isOverdue('2026-11-29', now, NY), false);
 });
 
-test('dueChoices: Today, Tomorrow, coming Friday, next Monday, in date order, no repeats', () => {
-  const pick = (iso) => dueChoices(new Date(iso), NY).map((c) => `${c.label}=${c.key}`);
-  // Saturday
-  assert.deepEqual(pick('2026-11-28T15:00:00Z'),
-    ['Today=2026-11-28', 'Tomorrow=2026-11-29', 'Mon, Nov 30=2026-11-30', 'Fri, Dec 4=2026-12-04']);
-  // Thursday: Friday is tomorrow, so it appears once
-  assert.deepEqual(pick('2026-11-26T15:00:00Z'),
-    ['Today=2026-11-26', 'Tomorrow=2026-11-27', 'Mon, Nov 30=2026-11-30']);
-  // Friday: "Friday" means next week's
-  assert.deepEqual(pick('2026-11-27T15:00:00Z'),
-    ['Today=2026-11-27', 'Tomorrow=2026-11-28', 'Mon, Nov 30=2026-11-30', 'Fri, Dec 4=2026-12-04']);
+test('dueChoices: Tomorrow, 1 week, 2 weeks, 1 month, counted from the local date', () => {
+  const pick = (iso) => dueChoices(new Date(iso), NY).map((c) => `${c.label}=${c.key}=${c.date}`);
+  assert.deepEqual(pick('2026-11-28T15:00:00Z'), [
+    'Tomorrow=2026-11-29=Sun, Nov 29',
+    '1 week=2026-12-05=Sat, Dec 5',
+    '2 weeks=2026-12-12=Sat, Dec 12',
+    '1 month=2026-12-28=Mon, Dec 28',
+  ]);
+  // 11 PM Dec 31 in New York (already Jan 1 in UTC) still counts from Dec 31.
+  assert.deepEqual(pick('2027-01-01T04:00:00Z'), [
+    'Tomorrow=2027-01-01=Fri, Jan 1, 2027',
+    '1 week=2027-01-07=Thu, Jan 7, 2027',
+    '2 weeks=2027-01-14=Thu, Jan 14, 2027',
+    '1 month=2027-01-31=Sun, Jan 31, 2027',
+  ]);
+});
+
+test('addMonths clamps to the end of shorter months', () => {
+  assert.equal(addMonths('2026-01-31', 1), '2026-02-28');
+  assert.equal(addMonths('2028-01-31', 1), '2028-02-29');
+  assert.equal(addMonths('2026-03-31', 1), '2026-04-30');
+  assert.equal(addMonths('2026-12-15', 1), '2027-01-15');
+  assert.equal(addMonths('2026-11-28', 1), '2026-12-28');
 });
 
 test('addDays crosses months, years and DST without drifting', () => {

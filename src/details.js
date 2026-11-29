@@ -1,6 +1,7 @@
 // The "Assign to / Hospital / Due" part of the New Task and Edit sheets.
 // One picker per sheet; it builds its own buttons and keeps { assignee, hospital, due }.
 // Tap a button to choose it; tap it again to clear it. Every field is optional.
+// Due offers Tomorrow / 1 week / 2 weeks / 1 month, each showing its date, or Custom (any date).
 
 import { cleanName } from './model.js';
 import { dueChoices, dueLabel } from './dates.js';
@@ -102,13 +103,17 @@ export function createDetailsPicker(root, source) {
 
   function renderDue() {
     const choices = dueChoices();
-    const buttons = choices.map(({ key, label }) =>
-      chip(label, key === value.due, () => {
+    const buttons = choices.map(({ key, label, date }) => {
+      const b = chip(label, key === value.due, () => {
         value.due = key === value.due ? null : key;
         renderDue();
-      }));
+      }, 'two-line');
+      b.append(el('small', null, date)); // the actual day, e.g. "1 week" over "Sat, Dec 5"
+      return b;
+    });
     const custom = value.due && !choices.some((c) => c.key === value.due);
-    const other = el('label', 'chip date-chip', custom ? dueLabel(value.due) : 'Other date…');
+    const other = el('label', 'chip date-chip two-line', 'Custom');
+    if (custom) other.append(el('small', null, dueLabel(value.due)));
     other.setAttribute('aria-pressed', String(!!custom));
     dateInput.value = value.due ?? '';
     other.append(dateInput);

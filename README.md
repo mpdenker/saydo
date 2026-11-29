@@ -16,7 +16,7 @@ It's a plain HTML/CSS/JavaScript web app with no framework, no build step, no ru
 | 3 | Voice add (Web Speech + keyboard-dictation fallback) | not started |
 | 4 | Export/import, delete with undo, settings, polish | not started |
 
-Right now you add tasks with the **+** button and type (or use the keyboard's dictation mic). Under the text you can tap who it's assigned to, type or tap a hospital, and tap a due date. The first time, tap **Add your team** and enter the names separated by commas; they're saved only on your phone. The design is in [SPEC.md](SPEC.md) and progress is tracked in [CHECKLIST.md](CHECKLIST.md).
+Right now you add tasks with the **+** button and type (or use the keyboard's dictation mic). Under the text you can tap who it's assigned to, type or tap a hospital, and tap a due date (Tomorrow, 1 week, 2 weeks, 1 month, or Custom). The first time, tap **Add your team** and enter the names separated by commas; they're saved only on your phone. The design is in [SPEC.md](SPEC.md) and progress is tracked in [CHECKLIST.md](CHECKLIST.md).
 
 ## Install on your iPhone
 
