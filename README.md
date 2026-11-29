@@ -16,6 +16,7 @@ It's a plain HTML/CSS/JavaScript web app with no framework, no build step, no ru
 | + | Completed grouped into month dropdowns | ✅ done |
 | + | Search completed tasks (task, person, hospital, date) | ✅ done |
 | + | Text a reminder to whoever a task is assigned to (opens Messages; numbers saved on the phone) | ✅ done |
+| + | Press and hold a task: Text reminder, Mark Done, Edit, Delete | ✅ done |
 | + | Number on the home-screen icon: tasks due today + overdue | ✅ done (tap "Show due count on icon" once in the installed app) |
 | 3 | Voice add (Web Speech + keyboard-dictation fallback), auto-fill of who / hospital / due | ✅ built · phone test pending |
 | 4 | Swipe to delete with Undo (open tasks only) ✅ · export/import, settings | in progress |

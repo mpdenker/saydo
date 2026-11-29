@@ -591,23 +591,103 @@ $('edit-details').addEventListener('click', () => {
   queueMicrotask(() => updateRemindButton(state.tasks.get(state.editingId)));
 });
 
-function sendReminder() {
-  const task = state.tasks.get(state.editingId);
-  if (!task) return;
-  // Use what's in the sheet now (title and people), even if not saved yet.
-  const shown = { ...task, title: cleanTitle($('edit-text').value).title || task.title, ...editPicker.get() };
-  const to = reminderRecipients(shown, APP.me);
+function sendReminder(task) {
+  const to = reminderRecipients(task, APP.me);
+  if (!to.length) return;
   const missing = to.find((name) => !state.phones[name]);
   if (missing) {
-    askPhone(missing, sendReminder); // then come back here
+    askPhone(missing, () => sendReminder(task)); // then come back here
     return;
   }
   // Open Messages via a link tap (what iOS expects for sms: links from a home-screen app).
   const link = document.createElement('a');
-  link.href = smsLink(to.map((n) => state.phones[n]), reminderText(shown, to));
+  link.href = smsLink(to.map((n) => state.phones[n]), reminderText(task, to));
   link.click();
 }
-$('edit-remind').addEventListener('click', sendReminder);
+$('edit-remind').addEventListener('click', () => {
+  const task = state.tasks.get(state.editingId);
+  if (!task) return;
+  // Use what's in the sheet now (title and people), even if not saved yet.
+  sendReminder({ ...task, title: cleanTitle($('edit-text').value).title || task.title, ...editPicker.get() });
+});
+
+// ---------- Press and hold a task: quick actions ----------
+// Hold a row on the Tasks tab for about half a second: a menu slides up with
+// "Text Amir a reminder", Mark Done, Edit and Delete. Moving your finger cancels the hold,
+// so scrolling and swiping work as before. (Right-click does the same on a computer.)
+
+const HOLD_MS = 450;
+let hold = null;
+let actionsId = null;
+
+function clearHold() {
+  if (!hold) return;
+  clearTimeout(hold.timer);
+  hold.row.classList.remove('pressing');
+  hold = null;
+}
+
+function openActions(id) {
+  const task = state.tasks.get(id);
+  if (!task || task.completedAt || state.pending.has(id)) return;
+  actionsId = id;
+  closeOpenRow();
+  const to = reminderRecipients(task, APP.me);
+  $('actions-title').textContent = task.title;
+  $('act-remind').hidden = !to.length; // only yours: nobody to text
+  $('act-remind-label').textContent = `Text ${listNames(to)} a reminder`;
+  $('actions').showModal();
+}
+
+$('list').addEventListener('pointerdown', (e) => {
+  const main = e.target.closest('.row-main');
+  if (!main || state.view !== 'active' || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (performance.now() < ignoreClicksUntil) return; // this tap only closed a swiped-open row
+  const row = main.closest('.row');
+  clearHold();
+  row.classList.add('pressing');
+  hold = {
+    row,
+    x0: e.clientX,
+    y0: e.clientY,
+    pointerId: e.pointerId,
+    timer: setTimeout(() => {
+      clearHold();
+      if (swipe?.row === row) swipe = null;
+      ignoreClicksUntil = performance.now() + 800; // letting go isn't a tap on the row
+      openActions(row.dataset.id);
+    }, HOLD_MS),
+  };
+});
+window.addEventListener('pointermove', (e) => {
+  if (hold && e.pointerId === hold.pointerId && Math.hypot(e.clientX - hold.x0, e.clientY - hold.y0) > 8) clearHold();
+});
+window.addEventListener('pointerup', clearHold);
+window.addEventListener('pointercancel', clearHold);
+window.addEventListener('scroll', clearHold, { passive: true });
+$('list').addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('.row');
+  if (!row) return;
+  e.preventDefault(); // no system menu on the row
+  if (state.view === 'active') { clearHold(); openActions(row.dataset.id); }
+});
+
+const closeActions = () => { if ($('actions').open) $('actions').close(); };
+const actionRow = () => document.querySelector(`.row[data-id="${actionsId}"]`);
+$('act-remind').addEventListener('click', () => {
+  closeActions();
+  const task = state.tasks.get(actionsId);
+  if (task) sendReminder(task); // still inside the tap, so iOS lets it open Messages
+});
+$('act-done').addEventListener('click', () => {
+  closeActions();
+  const row = actionRow();
+  if (row) toggleTask(actionsId, row);
+});
+$('act-edit').addEventListener('click', () => { closeActions(); openEdit(actionsId); });
+$('act-delete').addEventListener('click', () => { closeActions(); deleteActiveTask(actionsId, actionRow()); });
+$('act-cancel').addEventListener('click', closeActions);
+$('actions').addEventListener('click', (e) => { if (e.target === $('actions')) closeActions(); });
 
 let afterPhone = null;
 function askPhone(name, then) {

@@ -4,7 +4,6 @@
 //
 // Phone numbers are kept only on the phone (settings store), never in this code.
 
-import { dueLabel, deviceTimeZone } from './dates.js';
 
 /** "(212) 555-0187" -> "+12125550187"; "+44 20 7946 0958" -> "+442079460958"; too short -> null. */
 export function normalizePhone(raw) {
@@ -25,12 +24,11 @@ const listNames = (names) => names.length < 2 ? names.join('') : `${names.slice(
 
 /**
  * Hey Amir, is this done yet?
- * "Drop off pacemakers" (Harlem Hospital, due Tomorrow)
+ * "Drop off pacemakers" (Harlem Hospital)
  */
-export function reminderText(task, recipients, now = new Date(), timeZone = deviceTimeZone()) {
-  const extra = [task.hospital, task.due ? `due ${dueLabel(task.due, now, timeZone)}` : null].filter(Boolean);
+export function reminderText(task, recipients) {
   const greeting = recipients.length ? `Hey ${listNames(recipients)}, is` : 'Is';
-  return `${greeting} this done yet?\n“${task.title}”${extra.length ? ` (${extra.join(', ')})` : ''}`;
+  return `${greeting} this done yet?\n“${task.title}”${task.hospital ? ` (${task.hospital})` : ''}`;
 }
 
 /**
