@@ -325,9 +325,11 @@ function onMic() {
     lang: navigator.language || 'en-US',
     onAudioStart: () => setHint('Listening. Say who, what, where and when, then pause.'),
     onText: (text) => {
-      $('capture-text').value = text;
-      $('capture-add').disabled = !cleanTitle(text).title;
-      capturePicker.autofill(parseFor(text)); // buttons light up as you talk
+      // Show just the task; who / where / when go to the buttons as you talk.
+      const found = parseFor(text);
+      $('capture-text').value = found.title;
+      $('capture-add').disabled = !found.title;
+      capturePicker.autofill(found);
     },
     onEnd: onListenEnd,
   });

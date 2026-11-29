@@ -118,37 +118,73 @@ function findHospital(text, known) {
 
 // ---------- Assignee ----------
 
-// A rough sound-alike key, so "Lindsey" finds Lindsay and "Ameer" finds Amir.
+// A rough sound-alike key, so "Ameer" finds Amir.
 const soundKey = (w) => w.toLowerCase().replace(/[^a-z]/g, '').replace(/(?!^)[aeiouyhw]/g, '').replace(/(.)\1+/g, '$1');
-function matchName(word, team) {
+
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/**
+ * The team member a spoken word refers to, or null. Exact (any case) always counts.
+ * Speech spellings count for capitalized words: same sound ("Ameer"), or, where the
+ * sentence clearly names someone (`loose`), up to 2 letters off ("Lindsay" for Lynsey).
+ */
+function matchName(word, team, loose = false) {
   const clean = word.replace(/['’]s$/i, '').replace(/[^\p{L}]/gu, '');
   if (!clean) return null;
   const exact = team.find((n) => n.toLowerCase() === clean.toLowerCase());
   if (exact) return exact;
-  if (!/^\p{Lu}/u.test(clean)) return null; // sound-alikes only for capitalized words (names)
-  return team.find((n) => n[0].toLowerCase() === clean[0].toLowerCase()
-    && Math.abs(n.length - clean.length) <= 1 && soundKey(n) === soundKey(clean)) ?? null;
+  if (!/^\p{Lu}/u.test(clean)) return null;
+  const vowel = (c) => /[aeiou]/i.test(c);
+  const w = clean.toLowerCase();
+  return team.find((n) => {
+    const name = n.toLowerCase();
+    const sameStart = name[0] === w[0] || (vowel(name[0]) && vowel(w[0]));
+    if (!sameStart || Math.abs(name.length - w.length) > 1) return false;
+    return soundKey(name) === soundKey(w) || (loose && editDistance(name, w) <= 2);
+  }) ?? null;
 }
 
-const AFTER_NAME = '(?:\\s*[,:]\\s*|\\s+(?:needs to|need to|should|has to|will|can you|could you|please|to)\\s+|\\s+)';
+const DOER = '(?:needs to|need to|should|has to|have to|is going to|is gonna|will|must|can|could|is to)';
+const AFTER_NAME = `(?:\\s*[,:]\\s*|\\s+${DOER}\\s+|\\s+(?:can you|could you|please|to)\\s+|\\s+)`;
 
 function findAssignee(text, team) {
   if (!team.length) return null;
   const rules = [
-    // "Amir, bring…" / "Amir needs to bring…" / "Hey Amir bring…"
+    // "I want Amir to drop off…" / "We need Lynsey to…" / "I'd like Terry to…"
+    new RegExp(`(?:(?:I|we)\\s+)?(?:want|need|would like|['’]d like)\\s+(${WORD})\\s+to\\s+`, 'iu'),
+    // "Ask Amir to…" / "Tell Keegan to…" / "Get Jenny to…" / "Have Adam (to) call…"
+    new RegExp(`(?:ask|tell|get|remind)\\s+(${WORD})\\s+to\\s+|have\\s+(${WORD})\\s+(?:to\\s+)?`, 'iu'),
+    // "Amir, bring…" / "Amir needs to bring…" / "Hey Amir bring…" at the start
     new RegExp(`^\\s*(?:hey\\s+|ok(?:ay)?\\s+)?(${WORD})${AFTER_NAME}`, 'iu'),
-    // "…assign to Amir" / "have Amir bring…" / "give it to Amir" / "for Amir"
-    new RegExp(`(?:assign(?:ed)?(?: (?:it|this|that))? to|give (?:it|this|that) to|have|for)\\s+(${WORD})(?:\\s*[,:]|\\s+to)?`, 'iu'),
+    // "…and Amir needs to bring…" / "Amir should…" anywhere
+    new RegExp(`(${WORD})\\s+${DOER}\\s+`, 'iu'),
+    // "…assign to Amir" / "give it to Amir" / "for Amir"
+    new RegExp(`(?:assign(?:ed)?(?: (?:it|this|that))? to|give (?:it|this|that) to|for)\\s+(${WORD})(?:\\s*[,:]|\\s+to)?`, 'iu'),
     // "…, Amir." at the very end
     new RegExp(`[,–—-]\\s*(${WORD})\\s*[.!]?\\s*$`, 'iu'),
   ];
   for (const re of rules) {
-    const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+    const g = new RegExp(re.source, re.flags + 'g');
     for (let m; (m = g.exec(text)); ) {
-      const name = matchName(m[1], team);
+      const name = matchName(m[1] ?? m[2], team, true);
       if (name) return { name, index: m.index, length: m[0].length };
       if (m[0].length === 0) g.lastIndex++;
     }
+  }
+  // Last resort: the name is mentioned somewhere ("Call Amir about the order"). Select the
+  // button, but leave the name in the title, where it's part of what the task means.
+  for (const m of text.matchAll(new RegExp(WORD, 'gu'))) {
+    const name = matchName(m[0], team);
+    if (name) return { name, index: m.index, length: 0 };
   }
   return null;
 }
@@ -163,12 +199,12 @@ function tidy(text) {
   let t = text.replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').trim();
   for (let i = 0; i < 3; i++) {
     t = t
-      .replace(/^(?:[,;:.\-–—]\s*|(?:and|so|then|please|also|ok(?:ay)?|hey|to|needs to|need to|should|has to|can you|could you)\s+)/i, '')
+      .replace(/^(?:[,;:.\-–—]\s*|(?:I want to|I need to|I have to|I['’]d like to|I would like to|we need to|we have to|remember to|remind me to|make sure to|don['’]t forget to|and|so|then|please|also|ok(?:ay)?|hey|to|needs to|need to|should|has to|can you|could you)\s+)/i, '')
       .replace(/(?:\s*[,;:\-–—]|\s+(?:and|by|due|on|for|at|to|please|before|until))\s*[.!]?$/i, '')
       .replace(/,\s*,/g, ',')
       .trim();
   }
-  return t.replace(/[,;:]$/, '').trim();
+  return t.replace(/[,;:]$/, '').replace(/(?<!\b(?:Dr|Mr|Mrs|Ms|St|Jr|Inc|Co))\.$/, '').trim(); // speech ends with a period
 }
 
 /**

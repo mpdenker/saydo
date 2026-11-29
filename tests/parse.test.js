@@ -9,7 +9,7 @@ const p = (s, o = {}) => parseTask(s, { ...opts, ...o });
 const row = (title, assignee = null, hospital = null, due = null) => ({ title, assignee, hospital, due });
 
 test('the default team is the six names, in config.js', () => {
-  assert.deepEqual(APP.team, ['Adam', 'Lindsay', 'Amir', 'Keegan', 'Terry', 'Jenny']);
+  assert.deepEqual(APP.team, ['Adam', 'Lynsey', 'Amir', 'Keegan', 'Terry', 'Jenny']);
 });
 
 test('pulls out who, where and when, and leaves a clean title', () => {
@@ -23,16 +23,35 @@ test('pulls out who, where and when, and leaves a clean title', () => {
   assert.deepEqual(p('Order stents for Jenny due December 15th'), row('Order stents', 'Jenny', null, '2026-12-15'));
 });
 
+test('your sentence: only the task stays in the title', () => {
+  assert.deepEqual(p('I want Amir to drop off pacemakers tomorrow at Harlem Hospital'),
+    row('Drop off pacemakers', 'Amir', 'Harlem Hospital', '2026-11-29'));
+  assert.deepEqual(p('I want Amir to drop off pacemakers tomorrow at Harlem hospital.'),
+    row('Drop off pacemakers', 'Amir', 'Harlem Hospital', '2026-11-29'));
+});
+
+test('assignee: the many ways of saying who does it', () => {
+  const who = (s) => [p(s).assignee, p(s).title];
+  assert.deepEqual(who('We need Keegan to restock the cart'), ['Keegan', 'Restock the cart']);
+  assert.deepEqual(who('Ask Jenny to send the invoice'), ['Jenny', 'Send the invoice']);
+  assert.deepEqual(who('Tell Terry to call the OR manager'), ['Terry', 'Call the OR manager']);
+  assert.deepEqual(who('Get Adam to update the quote'), ['Adam', 'Update the quote']);
+  assert.deepEqual(who('Pick up the loaners, Amir should do it'), ['Amir', 'Pick up the loaners, do it']);
+  assert.deepEqual(who('I need to drop off pacemakers'), [null, 'Drop off pacemakers']);
+});
+
+test('a name mentioned anywhere selects the button but stays in the title', () => {
+  assert.deepEqual([p('Call Amir about the order').assignee, p('Call Amir about the order').title], ['Amir', 'Call Amir about the order']);
+});
+
 test('assignee: only when the sentence hands the task to them', () => {
-  assert.equal(p('Call Amir about the order').assignee, null);
-  assert.equal(p('Call Amir about the order').title, 'Call Amir about the order');
-  assert.equal(p('Lindsay needs to send the quote').title, 'Send the quote');
+  assert.equal(p('Lynsey needs to send the quote').title, 'Send the quote');
   assert.equal(p('Assign to Terry: restock the cart').assignee, 'Terry');
   assert.equal(p('Try to reach the OR director').assignee, null); // "Try" is not Terry
 });
 
 test('assignee: sound-alike spellings from speech', () => {
-  assert.equal(p('Lindsey follow up on the PO').assignee, 'Lindsay');
+  assert.equal(p('Lindsey follow up on the PO').assignee, 'Lynsey');
   assert.equal(p('Ameer bring the demo unit').assignee, 'Amir');
   assert.equal(p('Keagan bring the demo unit').assignee, 'Keegan');
 });
