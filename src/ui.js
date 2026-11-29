@@ -612,8 +612,9 @@ $('edit-remind').addEventListener('click', () => {
 });
 
 // ---------- Press and hold a task: quick actions ----------
-// Hold a row on the Tasks tab for about half a second: a menu slides up with
-// "Text Amir a reminder", Mark Done, Edit and Delete. Moving your finger cancels the hold,
+// Hold a row on the Tasks tab for about half a second, like holding a photo in Photos:
+// the row shrinks a little, then lifts out of the list and springs to the middle of a
+// blurred screen with a menu under it: "Text Amir a reminder", Mark Done, Edit, Delete. Moving your finger cancels the hold,
 // so scrolling and swiping work as before. (Right-click does the same on a computer.)
 
 const HOLD_MS = 450;
@@ -633,10 +634,43 @@ function openActions(id) {
   actionsId = id;
   closeOpenRow();
   const to = reminderRecipients(task, APP.me);
-  $('actions-title').textContent = task.title;
   $('act-remind').hidden = !to.length; // only yours: nobody to text
   $('act-remind-label').textContent = `Text ${listNames(to)} a reminder`;
-  $('actions').showModal();
+
+  // The preview is a copy of the row as it looks in the list.
+  const row = document.querySelector(`.row[data-id="${id}"]`);
+  const preview = $('ctx-preview');
+  preview.replaceChildren();
+  if (row) {
+    const copy = row.querySelector('.row-main').cloneNode(true);
+    copy.querySelectorAll('button').forEach((b) => b.removeAttribute('aria-label'));
+    preview.append(copy);
+  }
+  const dlg = $('actions');
+  dlg.classList.remove('closing');
+  preview.style.transition = 'none';
+  preview.style.transform = '';
+  dlg.showModal();
+  document.activeElement?.blur?.(); // no focus ring on the first menu item
+
+  // Lift: start the preview exactly where the row is, then spring it to the middle.
+  if (row && !reduceMotion.matches) {
+    const from = row.getBoundingClientRect();
+    const to = preview.getBoundingClientRect();
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    const scale = from.width / to.width;
+    preview.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+    void preview.offsetHeight; // commit the starting position
+    preview.style.transition = 'transform .42s cubic-bezier(.2, 1.15, .35, 1)';
+    preview.style.transform = 'scale(1.03)';
+    setTimeout(() => {
+      if (dlg.open && !dlg.classList.contains('closing')) {
+        preview.style.transition = 'transform .2s ease-out';
+        preview.style.transform = '';
+      }
+    }, 380);
+  }
 }
 
 $('list').addEventListener('pointerdown', (e) => {
@@ -672,7 +706,15 @@ $('list').addEventListener('contextmenu', (e) => {
   if (state.view === 'active') { clearHold(); openActions(row.dataset.id); }
 });
 
-const closeActions = () => { if ($('actions').open) $('actions').close(); };
+// Shrink and fade away, then close.
+function closeActions() {
+  const dlg = $('actions');
+  if (!dlg.open || dlg.classList.contains('closing')) return;
+  $('ctx-preview').style.transition = '';
+  $('ctx-preview').style.transform = '';
+  dlg.classList.add('closing');
+  setTimeout(() => { dlg.close(); dlg.classList.remove('closing'); }, reduceMotion.matches ? 0 : 170);
+}
 const actionRow = () => document.querySelector(`.row[data-id="${actionsId}"]`);
 $('act-remind').addEventListener('click', () => {
   closeActions();
@@ -686,8 +728,9 @@ $('act-done').addEventListener('click', () => {
 });
 $('act-edit').addEventListener('click', () => { closeActions(); openEdit(actionsId); });
 $('act-delete').addEventListener('click', () => { closeActions(); deleteActiveTask(actionsId, actionRow()); });
-$('act-cancel').addEventListener('click', closeActions);
-$('actions').addEventListener('click', (e) => { if (e.target === $('actions')) closeActions(); });
+// Tapping anywhere outside the menu (the blurred screen or the task preview) closes it.
+$('actions').addEventListener('click', (e) => { if (!e.target.closest('.ctx-menu')) closeActions(); });
+$('actions').addEventListener('cancel', (e) => { e.preventDefault(); closeActions(); }); // Escape
 
 let afterPhone = null;
 function askPhone(name, then) {

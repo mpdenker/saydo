@@ -121,28 +121,27 @@
     </form>
   </dialog>
 
-  <!-- Press and hold a task: quick actions -->
-  <dialog id="actions" class="action-sheet" aria-labelledby="actions-title">
-    <div class="action-group">
-      <p id="actions-title" class="action-title"></p>
-      <button type="button" id="act-remind" class="action-row">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+  <!-- Press and hold a task: the task lifts to the middle with a menu under it (like Photos) -->
+  <dialog id="actions" class="context" aria-label="Task actions">
+    <div class="ctx-preview" id="ctx-preview" aria-hidden="true"></div>
+    <div class="ctx-menu" role="menu">
+      <button type="button" id="act-remind" class="ctx-item" role="menuitem">
         <span id="act-remind-label">Send Reminder</span>
+        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       </button>
-      <button type="button" id="act-done" class="action-row">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12.5l2.7 2.7L16.5 9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <button type="button" id="act-done" class="ctx-item" role="menuitem">
         <span>Mark Done</span>
+        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 12.5l2.7 2.7L16.5 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <button type="button" id="act-edit" class="action-row">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <button type="button" id="act-edit" class="ctx-item" role="menuitem">
         <span>Edit</span>
+        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       </button>
-      <button type="button" id="act-delete" class="action-row destructive">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <button type="button" id="act-delete" class="ctx-item destructive" role="menuitem">
         <span>Delete</span>
+        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       </button>
     </div>
-    <button type="button" id="act-cancel" class="action-group action-cancel">Cancel</button>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>
