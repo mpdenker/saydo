@@ -543,7 +543,7 @@ dialog.context[open] {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 16px;
 }
 dialog.context::backdrop {
   background: rgb(0 0 0 / 0.18);
@@ -563,14 +563,21 @@ dialog.context.closing::backdrop { opacity: 0; transition: opacity .18s ease-in;
   pointer-events: none;
   transform-origin: center;
 }
-.ctx-preview .row-main { transform: none !important; background: transparent; }
-.ctx-preview .title { -webkit-line-clamp: 4; }
+.ctx-preview { border-radius: 18px; }
+.ctx-preview .row-main { transform: none !important; background: transparent; padding: 10px 6px; }
+/* Bigger than in the list, like a photo lifted in Photos */
+.ctx-preview .check { width: 64px; min-height: 76px; }
+.ctx-preview .check svg { width: 34px; height: 34px; }
+.ctx-preview .body { gap: 6px; padding: 16px 20px 16px 0; }
+.ctx-preview .title { font-size: 24px; font-weight: 600; line-height: 1.25; -webkit-line-clamp: 5; }
+.ctx-preview .tags { font-size: 17px; }
+.ctx-preview .meta { font-size: 15px; }
 
 .ctx-menu {
-  width: min(100%, 260px);
+  width: min(100%, 330px);
   align-self: center;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: 18px;
   background: color-mix(in srgb, var(--card) 82%, transparent);
   -webkit-backdrop-filter: blur(30px);
   backdrop-filter: blur(30px);
@@ -586,17 +593,19 @@ dialog.context.closing .ctx-preview { opacity: 0; transform: scale(.92); transit
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   width: 100%;
-  min-height: 46px;
-  padding: 0 16px;
+  min-height: 60px;
+  padding: 12px 20px;             /* room for a two-line "Text Amir, Keegan and Jenny…" */
+  line-height: 1.25;
   border: 0;
   border-top: 0.5px solid var(--sep);
   background: transparent;
   color: var(--text);
-  font-size: 17px;
+  font-size: 20px;
   text-align: left;
 }
+.ctx-item svg { width: 26px; height: 26px; flex: none; }
 .ctx-item:first-child { border-top: 0; }
 .ctx-item[hidden] { display: none; }
 .ctx-item:active { background: var(--seg-bg); }
