@@ -80,6 +80,26 @@ h1 { font-size: 34px; font-weight: 700; letter-spacing: 0.01em; margin: 6px 0 10
 }
 .count { color: var(--text2); font-weight: 500; }
 
+/* ---------- Search (Completed tab) ---------- */
+
+.search { margin-top: 10px; }
+.search[hidden] { display: none; }
+.search input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px 0 34px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--seg-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5' fill='none' stroke='%238e8e93' stroke-width='2.4'/%3E%3Cpath d='M15.5 15.5L21 21' stroke='%238e8e93' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 10px center / 17px;
+  color: var(--text);
+  font: 17px/1.2 -apple-system, system-ui, sans-serif;  /* >= 16px so iOS doesn't zoom */
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.search input::placeholder { color: var(--text2); }
+.results-count { margin-top: 12px; }
+
 /* ---------- Lists ---------- */
 
 main {

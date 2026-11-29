@@ -97,6 +97,8 @@ Rules, enforced in `src/model.js` (pure functions, unit-tested):
 
 ## 3. Date grouping (Completed view)
 
+**Search (added on request):** a search box at the top of Completed. Each word typed must appear somewhere in the task: title, assignees (names also match by sound: "Lindsay" finds Lynsey), hospital, due date, or the added/done dates and month ("Oct 14", "October", "2025", "today"). Results replace the month dropdowns with one list, newest completion first, each row showing Added and Done. `src/search.js`, tested in `tests/search.test.js`. Clearing the box brings the months back.
+
 **Months (added on request):** Completed is a list of dropdowns, one per month and year a task was completed in ("November 2026", "October 2026", "December 2025"), newest first, each with a count. The newest month starts open and older ones closed; each stays as you left it while the app is open. Inside a month, tasks are under the day headings below. `groupCompletedByMonth()` builds this on top of `groupCompleted()` and uses the same local-time rules, so 11:30 PM on Oct 31 counts as October.
 
 `groupCompleted(tasks, now, timeZone)` is a pure function, so tests can pin both `now` and the zone.
@@ -254,6 +256,7 @@ src/backup.js    export envelope, validate, merge
 src/db.js        IndexedDB wrapper
 src/voice.js     path choice, Web Speech session, health check
 src/parse.js     who / where / when out of the task's words
+src/search.js    searching completed tasks
 src/ui.js        rendering + events
 icons/           PNGs + source SVG
 tests/*.test.js  node --test

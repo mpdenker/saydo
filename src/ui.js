@@ -10,6 +10,7 @@ import { formatStamp, groupCompletedByMonth, localDateKey, dueLabel, isOverdue }
 import { createDetailsPicker } from './details.js';
 import { speechCtor, choosePath, startSpeech, createHealth, MAX_BAD_LAUNCHES } from './voice.js';
 import { parseTask } from './parse.js';
+import { searchCompleted, searchWords } from './search.js';
 import * as db from './db.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,6 +25,7 @@ const state = {
   todayKey: localDateKey(new Date()),
   team: [],           // names, saved only on this device (settings store)
   months: new Map(),  // Completed tab: month key -> open (true) / closed (false), as you left it
+  query: '',          // Completed tab: what's typed in the search box
 };
 
 // ---------- Rendering ----------
@@ -116,6 +118,7 @@ function render() {
     tab.setAttribute('aria-selected', String(tab.dataset.view === state.view));
   }
   $('list').setAttribute('aria-labelledby', state.view === 'active' ? 'tab-active' : 'tab-done');
+  $('search-bar').hidden = state.view !== 'done' || !doneCount;
 
   const frag = document.createDocumentFragment();
   if (state.view === 'active') {
@@ -127,6 +130,21 @@ function render() {
       frag.append(ul);
     }
   } else {
+    if (doneCount && searchWords(state.query).length) {
+      // Searching: one flat list of matches, newest first, each with its Added and Done dates.
+      const found = searchCompleted(all, state.query, now);
+      if (!found.length) {
+        frag.append(emptyState('No matches', 'Try part of the task, a person, a hospital, or a month.'));
+      } else {
+        frag.append(el('h2', 'day results-count', `${found.length} ${found.length === 1 ? 'result' : 'results'}`));
+        const ul = el('ul', 'rows');
+        for (const t of found) ul.append(rowFor(t, now));
+        frag.append(ul);
+      }
+      $('list').replaceChildren(frag);
+      openRow = null;
+      return;
+    }
     // One dropdown per month ("November 2026 · 12"), days inside. The newest month starts
     // open, older ones closed; after that each stays the way you left it.
     const months = groupCompletedByMonth(all, now);
@@ -607,6 +625,15 @@ $('list').addEventListener('click', (e) => {
 for (const tab of document.querySelectorAll('[role="tab"]')) {
   tab.addEventListener('click', () => setView(tab.dataset.view));
 }
+
+// Search (Completed tab): results update as you type; Search on the keyboard just closes it.
+$('search').addEventListener('input', () => {
+  state.query = $('search').value;
+  render();
+});
+$('search').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('search').blur(); }
+});
 
 $('list').addEventListener('click', (e) => {
   const row = e.target.closest('.row');
