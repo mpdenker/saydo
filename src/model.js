@@ -113,6 +113,25 @@ export function parseTeam(text) {
   return team.slice(0, MAX_TEAM);
 }
 
+/**
+ * The hospital buttons: the `limit` hospitals used on the most tasks (open or done),
+ * ties broken by the most recent use. Spelled the way you last typed them.
+ */
+export function topHospitals(tasks, limit = 6) {
+  const byName = new Map(); // lowercase name -> { name, count, last }
+  for (const t of [...tasks].sort(byNewest('createdAt'))) {
+    const key = t.hospital?.toLowerCase();
+    if (!key) continue;
+    const entry = byName.get(key);
+    if (entry) entry.count++;
+    else byName.set(key, { name: t.hospital, count: 1, last: Date.parse(t.createdAt) });
+  }
+  return [...byName.values()]
+    .sort((a, b) => b.count - a.count || b.last - a.last)
+    .slice(0, limit)
+    .map((e) => e.name);
+}
+
 /** Hospitals used on earlier tasks, most recently added first, no repeats (ignoring case). */
 export function recentHospitals(tasks, limit = 8) {
   const seen = new Set();

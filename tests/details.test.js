@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createTask, setDetails, renameTask, completeTask, uncompleteTask, validateTask, withDefaults,
-  cleanName, isDayKey, parseTeam, recentHospitals, MAX_NAME,
+  cleanName, isDayKey, parseTeam, recentHospitals, topHospitals, MAX_NAME,
 } from '../src/model.js';
 import { dueLabel, isOverdue, dueChoices, addDays, addMonths } from '../src/dates.js';
 
@@ -141,4 +141,18 @@ test('addDays crosses months, years and DST without drifting', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
   assert.equal(addDays('2026-03-07', 2), '2026-03-09');
   assert.equal(addDays('2026-11-01', -1), '2026-10-31');
+});
+
+test('topHospitals: the 6 most used, ties go to the most recent', () => {
+  const uses = [['Mercy', 5], ['Harlem', 4], ['County', 3], ['St. Luke’s', 3], ['Northside', 2], ['Riverside', 2], ['Baptist', 1], ['Memorial', 1]];
+  const tasks = [];
+  let minute = 0;
+  for (const [hospital, n] of uses) for (let i = 0; i < n; i++) tasks.push(createTask('x', later(minute++), undefined, { hospital }));
+  // Riverside used more recently than Northside (same count); Memorial most recent of all but used once
+  assert.deepEqual(topHospitals(tasks), ['Mercy', 'Harlem', 'St. Luke’s', 'County', 'Riverside', 'Northside']);
+  assert.equal(topHospitals(tasks).length, 6);
+  // case-insensitive: "mercy" counts toward Mercy, shown as last typed
+  tasks.push(createTask('x', later(minute++), undefined, { hospital: 'harlem' }), createTask('x', later(minute++), undefined, { hospital: 'harlem' }));
+  assert.deepEqual(topHospitals(tasks).slice(0, 2), ['harlem', 'Mercy']);
+  assert.deepEqual(topHospitals([]), []);
 });

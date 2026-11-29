@@ -4,7 +4,7 @@
 import { APP } from './config.js';
 import {
   cleanTitle, createTask, renameTask, setDetails, completeTask, uncompleteTask,
-  activeTasks, validateTask, withDefaults, parseTeam, recentHospitals,
+  activeTasks, validateTask, withDefaults, parseTeam, recentHospitals, topHospitals,
 } from './model.js';
 import { formatStamp, groupCompletedByMonth, localDateKey, dueLabel, isOverdue, dueCounts } from './dates.js';
 import { createDetailsPicker } from './details.js';
@@ -377,7 +377,7 @@ function openCapture(mode = 'type', hint = null) {
 // Every new task starts assigned to you (Adam); naming someone ("I want Amir to…") switches it.
 const parseFor = (text) => parseTask(text, {
   team: state.team,
-  hospitals: recentHospitals([...state.tasks.values()]),
+  hospitals: recentHospitals([...state.tasks.values()], 100), // recognizing names in speech: all of them
   fallbackAssignee: APP.me,
 });
 
@@ -865,7 +865,7 @@ function wireSheet(dialog, textarea, submitBtn, onSubmit, onDismiss = () => {}) 
 
 const pickerSource = {
   team: () => state.team,
-  hospitals: () => recentHospitals([...state.tasks.values()]),
+  hospitals: () => topHospitals([...state.tasks.values()]), // buttons: the 6 most used
   editTeam: openTeam,
 };
 const capturePicker = createDetailsPicker($('capture-details'), pickerSource);
