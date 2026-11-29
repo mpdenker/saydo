@@ -51,7 +51,7 @@ One page, no router. A segmented control at the top switches between the two lis
 |---|---|
 | **Tasks** (default) | Active tasks, newest first. Each row: circle, title, "Added Tue, Nov 24, 3:41 PM". Big mic button at bottom center; a small keyboard button next to it for typing. |
 | **Completed** | One dropdown per month ("November 2026 · 12"), newest first; inside, done tasks under date headers ("Today", "Yesterday", "Mon, Nov 23"), newest first. Row: filled check, title (dimmed), "Added … · Done …". |
-| **Capture sheet** | Slides up from the mic button. Shows the live transcript (Web Speech) or a large text field (dictation/typing), plus Cancel and Add. Below the text: **Assign to** (one button per team member), **Hospital** (text field plus buttons for hospitals used before) and **Due** (Today, Tomorrow, 1 week, 2 weeks, 1 month, each showing its actual date, or Custom for any date; a month from Jan 31 is the last day of February). All three are optional; tap a button again to clear it. |
+| **Capture sheet** | Slides up from the mic button. Shows the live transcript (Web Speech) or a large text field (dictation/typing), plus Cancel and Add. Below the text: **Assign to** (one button per team member), **Hospital** (text field plus buttons for your 6 most-used hospitals) and **Due** (Today, Tomorrow, 1 week, 2 weeks, 1 month, each showing its actual date, or Custom for any date; a month from Jan 31 is the last day of February). All three are optional; tap a button again to clear it. |
 | **Edit sheet** | Tap a task: edit its title, assignees, hospital and due date. Shows the timestamps read-only. Has a Delete button. |
 | **Team sheet** | Opened from "Edit team". The names, separated by commas. The default list is `APP.team` in `src/config.js` (approved to be in the public code); an edited list is saved on the phone and wins over the default. |
 | **Settings sheet** (gear icon) | Export, Import, voice mode (Auto / Web Speech / Keyboard dictation), storage status ("Persistent ✓" or "Best-effort"), app version. |
@@ -91,7 +91,7 @@ Rules, enforced in `src/model.js` (pure functions, unit-tested):
 
 **IndexedDB:** database `saydo`, version 2: object store `tasks` with `keyPath: "id"` and an index on `completedAt`, plus `settings` (`keyPath: "key"`) holding the team list. Version 1 had only `tasks`; the upgrade adds `settings` and leaves tasks alone.
 
-**Team and hospitals.** The six team first names are the default list in `src/config.js`, so they're buttons with nothing to set up (you approved them being in the public repo). Hospitals stay on the phone: the hospital buttons are built from hospitals on your existing tasks (most recent first), so nothing extra is stored for them. A few hundred tasks fit in memory, so the app loads everything at start and writes through on every change (`put`/`delete` in a transaction). A tiny promise wrapper; no library.
+**Team and hospitals.** The six team first names are the default list in `src/config.js`, so they're buttons with nothing to set up (you approved them being in the public repo). Hospitals stay on the phone: the hospital buttons are your **6 most-used** hospitals, counted from your tasks (open and done), ties going to the most recently used, so the list stays current without storing anything extra. Voice recognition still knows every hospital you've used. A few hundred tasks fit in memory, so the app loads everything at start and writes through on every change (`put`/`delete` in a transaction). A tiny promise wrapper; no library.
 
 ---
 
