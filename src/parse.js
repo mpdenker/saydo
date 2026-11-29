@@ -2,7 +2,7 @@
 // task's title with those parts taken out:
 //
 //   "Amir, bring the loaner scope to Mercy General by Friday"
-//   -> { title: "Bring the loaner scope", assignee: "Amir", hospital: "Mercy General", due: "2026-12-04" }
+//   -> { title: "Bring the loaner scope", assignees: ["Amir"], hospital: "Mercy General", due: "2026-12-04" }
 //
 // Rules are deliberately simple and predictable; the review sheet shows the result, so a
 // wrong guess is one tap to fix. Pure function: `now` and `timeZone` are parameters for tests.
@@ -169,8 +169,56 @@ function matchName(word, team, loose = false) {
 const DOER = '(?:needs to|need to|should|has to|have to|is going to|is gonna|will|must|can|could|is to)';
 const AFTER_NAME = `(?:\\s*[,:]\\s*|\\s+${DOER}\\s+|\\s+(?:can you|could you|please|to)\\s+)`;
 
-function findAssignee(text, team) {
+// "Amir and Jenny", "Keegan, Terry and Adam": runs of 2+ team names become one placeholder
+// word ("Saydogroupa"), so every rule below handles a group exactly like a single name.
+const GROUP_SEP = /^(?:\s*,\s*(?:and\s+)?|\s+(?:and|&)\s+|\s*&\s*)$/iu;
+const groupToken = (i) => `Saydogroup${String.fromCharCode(97 + i)}`;
+
+function groupNames(text, team) {
+  const words = [...text.matchAll(new RegExp(WORD, 'gu'))];
+  const groups = new Map();
+  let out = '';
+  let last = 0;
+  for (let i = 0; i < words.length; ) {
+    const first = matchName(words[i][0], team, true);
+    if (!first) { i++; continue; }
+    const names = [first];
+    let j = i;
+    while (j + 1 < words.length) {
+      // The next name may come right after a comma, or after the word "and" / "&".
+      const k = /^(?:and|&)$/i.test(words[j + 1][0]) ? j + 2 : j + 1;
+      if (k >= words.length) break;
+      const gap = text.slice(words[j].index + words[j][0].length, words[k].index);
+      const next = GROUP_SEP.test(gap) && matchName(words[k][0], team, true);
+      if (!next) break;
+      if (!names.includes(next)) names.push(next);
+      j = k;
+    }
+    if (j > i) {
+      const token = groupToken(groups.size);
+      const start = words[i].index;
+      const end = words[j].index + words[j][0].length;
+      groups.set(token, { names, original: text.slice(start, end) });
+      out += text.slice(last, start) + token;
+      last = end;
+    }
+    i = j + 1;
+  }
+  return { text: out + text.slice(last), groups };
+}
+
+const restoreGroups = (text, groups) =>
+  [...groups].reduce((t, [token, g]) => t.replace(token, g.original), text);
+
+/** Returns { names: [...], index, length } (length 0 = names stay in the title), or null. */
+function findAssignee(text, team, groups = new Map()) {
   if (!team.length) return null;
+  const who = (word, loose) => {
+    const group = groups.get(word.replace(/[^\p{L}]/gu, ''));
+    if (group) return group.names;
+    const one = matchName(word, team, loose);
+    return one ? [one] : null;
+  };
   const rules = [
     // "I want Amir to drop off…" / "We need Lynsey to…" / "I'd like Terry to…"
     new RegExp(`(?:(?:I|we)(?:['’]d)?\\s+)?(?:want|need|would like|like)\\s+(${WORD})\\s+to\\s+`, 'iu'),
@@ -193,18 +241,20 @@ function findAssignee(text, team) {
     const [re, loose] = Array.isArray(rule) ? rule : [rule, true];
     const g = new RegExp(re.source, re.flags + 'g');
     for (let m; (m = g.exec(text)); ) {
-      const name = matchName(m[1] ?? m[2], team, loose);
-      if (name) return { name, index: m.index, length: m[0].length };
+      const names = who(m[1] ?? m[2], loose);
+      if (names) return { names, index: m.index, length: m[0].length };
       if (m[0].length === 0) g.lastIndex++;
     }
   }
-  // Last resort: the name is mentioned somewhere ("Call Amir about the order"). Select the
-  // button, but leave the name in the title, where it's part of what the task means.
+  // Last resort: names mentioned somewhere ("Call Amir about the order"). Select their
+  // buttons, but leave the names in the title, where they're part of what the task means.
+  const mentioned = [];
   for (const m of text.matchAll(new RegExp(WORD, 'gu'))) {
-    const name = matchName(m[0], team);
-    if (name) return { name, index: m.index, length: 0 };
+    for (const name of groups.get(m[0])?.names ?? [matchName(m[0], team)].filter(Boolean)) {
+      if (!mentioned.includes(name)) mentioned.push(name);
+    }
   }
-  return null;
+  return mentioned.length ? { names: mentioned, index: 0, length: 0 } : null;
 }
 
 // ---------- Title ----------
@@ -226,27 +276,30 @@ function tidy(text) {
 }
 
 /**
- * @returns {{ title: string, assignee: string|null, hospital: string|null, due: string|null }}
+ * @returns {{ title: string, assignees: string[], hospital: string|null, due: string|null }}
  *          title is '' only when the input is empty.
  */
 export function parseTask(raw, { team = [], hospitals = [], now = new Date(), timeZone = deviceTimeZone() } = {}) {
   const original = cleanTitle(raw).title;
-  if (!original) return { title: '', assignee: null, hospital: null, due: null };
+  if (!original) return { title: '', assignees: [], hospital: null, due: null };
   let text = original;
 
   const due = findDue(text, localDateKey(now, timeZone));
   if (due) text = cut(text, due);
   const hospital = findHospital(text, hospitals);
   if (hospital) text = cut(text, hospital);
-  const assignee = findAssignee(text, team);
+  const grouped = groupNames(text, team);
+  text = grouped.text;
+  const assignee = findAssignee(text, team, grouped.groups);
   if (assignee) text = cut(text, assignee);
+  text = restoreGroups(text, grouped.groups);
 
   let title = tidy(text);
   if (!title) title = original; // everything was a detail: keep what was said
   title = title.charAt(0).toUpperCase() + title.slice(1);
   return {
     title: cleanTitle(title).title,
-    assignee: assignee?.name ?? null,
+    assignees: assignee?.names ?? [],
     hospital: hospital?.name ?? null,
     due: due?.key ?? null,
   };

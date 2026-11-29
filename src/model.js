@@ -1,9 +1,9 @@
 // Pure task functions. No DOM, no storage: everything here is unit-tested.
 //
-// A task is { id, title, createdAt, completedAt, assignee, hospital, due }.
+// A task is { id, title, createdAt, completedAt, assignees, hospital, due }.
 // - createdAt is set once in createTask(). No function in this file changes it.
 // - Timestamps are UTC ISO 8601 strings ("2026-11-24T23:41:07.512Z").
-// - assignee and hospital are names or null.
+// - assignees is a list of names (empty = nobody); hospital is a name or null.
 // - due is a calendar day ("2026-11-27") or null. It's a day, not an instant, so it has
 //   no time zone: "due Friday" stays Friday wherever the phone is.
 
@@ -53,28 +53,50 @@ export function isDayKey(s) {
   return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
 }
 
-/** { assignee, hospital, due } with every field cleaned; anything invalid becomes null. */
-export function cleanDetails({ assignee = null, hospital = null, due = null } = {}) {
-  return { assignee: cleanName(assignee), hospital: cleanName(hospital), due: isDayKey(due) ? due : null };
+/** A list of names: cleaned, no blanks, no repeats (ignoring case). A single name is accepted too. */
+export function cleanNames(list) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of Array.isArray(list) ? list : [list]) {
+    const name = cleanName(raw);
+    if (name && !seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      out.push(name);
+    }
+  }
+  return out.slice(0, MAX_TEAM);
 }
+
+/** { assignees, hospital, due } with every field cleaned; anything invalid becomes empty/null. */
+export function cleanDetails({ assignees = [], hospital = null, due = null } = {}) {
+  return { assignees: cleanNames(assignees), hospital: cleanName(hospital), due: isDayKey(due) ? due : null };
+}
+
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 export function createTask(rawTitle, now = new Date(), id = crypto.randomUUID(), details = {}) {
   const { title } = cleanTitle(rawTitle);
   if (!title) throw new Error('Task title is empty');
-  return Object.freeze({ id, title, createdAt: toISO(now), completedAt: null, ...cleanDetails(details) });
+  const d = cleanDetails(details);
+  return Object.freeze({ id, title, createdAt: toISO(now), completedAt: null, ...d, assignees: Object.freeze(d.assignees) });
 }
 
-/** Returns a copy with assignee, hospital and due replaced (or the same task if nothing changed). */
+/** Returns a copy with assignees, hospital and due replaced (or the same task if nothing changed). */
 export function setDetails(task, details) {
   const next = cleanDetails(details);
-  if (next.assignee === task.assignee && next.hospital === task.hospital && next.due === task.due) return task;
-  return Object.freeze({ ...task, ...next });
+  if (sameList(next.assignees, task.assignees ?? []) && next.hospital === task.hospital && next.due === task.due) return task;
+  return Object.freeze({ ...task, ...next, assignees: Object.freeze(next.assignees) });
 }
 
-/** Tasks saved before assignee/hospital/due existed get those fields as null. */
+/**
+ * Brings tasks saved by older versions up to date: v0.1 had no details (they become empty),
+ * v0.2–0.4 had one `assignee` (it becomes a one-name `assignees` list).
+ */
 export function withDefaults(t) {
   if (!t || typeof t !== 'object') return t;
-  return { ...t, assignee: t.assignee ?? null, hospital: t.hospital ?? null, due: t.due ?? null };
+  const { assignee, ...rest } = t;
+  const assignees = Array.isArray(t.assignees) ? t.assignees : assignee ? [assignee] : [];
+  return { ...rest, assignees, hospital: t.hospital ?? null, due: t.due ?? null };
 }
 
 /** "Alex, Sam\nJordan" -> ["Alex", "Sam", "Jordan"]: split on commas or new lines, no blanks or repeats. */
@@ -153,10 +175,9 @@ export function validateTask(t) {
     if (typeof t.completedAt !== 'string' || !ISO_RE.test(t.completedAt) || Number.isNaN(Date.parse(t.completedAt)))
       return 'completedAt is not null or a UTC ISO timestamp';
   }
-  for (const field of ['assignee', 'hospital']) {
-    const v = t[field];
-    if (v != null && (typeof v !== 'string' || cleanName(v) !== v)) return `${field} is not null or a name`;
-  }
+  if (t.assignees != null && (!Array.isArray(t.assignees) || t.assignees.some((v) => typeof v !== 'string' || cleanName(v) !== v)))
+    return 'assignees is not a list of names';
+  if (t.hospital != null && (typeof t.hospital !== 'string' || cleanName(t.hospital) !== t.hospital)) return 'hospital is not null or a name';
   if (t.due != null && !isDayKey(t.due)) return 'due is not null or a YYYY-MM-DD day';
   return null;
 }

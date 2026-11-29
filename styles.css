@@ -111,9 +111,49 @@ main {
 .row + .row::before {           /* inset separator, like iOS */
   content: "";
   position: absolute;
+  z-index: 2;
   top: 0; left: 52px; right: 0;
   border-top: 0.5px solid var(--sep);
 }
+
+.row-main {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  background: var(--card);
+  touch-action: pan-y;            /* vertical drags scroll the page; sideways ones are ours */
+  transition: transform .22s ease;
+}
+.row-main.dragging { transition: none; }
+.row-delete {
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  width: 88px;
+  border: 0;
+  background: #ff3b30;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  opacity: 0;                     /* hidden until a swipe starts, so no red sliver shows at the edge */
+  transition: opacity 0s .22s;    /* ...and stays visible while the row slides back */
+}
+.row.swiped .row-delete { opacity: 1; transition: none; }
+.danger-btn {
+  display: block;
+  width: calc(100% - 28px);
+  min-height: 44px;
+  margin: 18px 14px 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--seg-bg);
+  color: #ff3b30;
+  font-size: 17px;
+  font-weight: 600;
+}
+.danger-btn[hidden] { display: none; }
 
 .check {
   flex: none;
@@ -156,8 +196,8 @@ main {
   transition: height .25s ease, opacity .2s ease;
   opacity: 0;
 }
-.row.new { animation: flash 1.2s ease; }
-@keyframes flash { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+.row.new .row-main { animation: flash 1.2s ease; }
+@keyframes flash { from { background: color-mix(in srgb, var(--accent) 22%, var(--card)); } }
 
 .empty {
   margin: 28vh 24px 0;

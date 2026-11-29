@@ -9,7 +9,8 @@
 // No DOM here, so the timing rules are unit-tested with a fake recognizer.
 
 export const START_MS = 10_000;  // no 'audiostart' this long after start() -> failed (allows for the first-time permission prompt)
-export const DEAF_MS = 4000;     // audio started but no result this long -> the "deaf session" bug
+export const QUIET_MS = 6000;    // audio started but no words yet: tell the user to keep talking
+export const DEAF_MS = 12_000;   // audio started but still no words -> the "deaf session" bug (iOS 27)
 export const SILENCE_MS = 2000;  // no new result this long -> done talking, stop
 export const MAX_MS = 60_000;    // hard cap on one recording
 export const STOP_WAIT_MS = 1500; // after stop(), wait this long for the final result
@@ -50,7 +51,7 @@ export function transcriptOf(results) {
  *   { outcome: 'cancelled' }         abort() was called
  * Returns { stop, abort }: stop() finishes and keeps what was said; abort() discards it.
  */
-export function startSpeech({ Ctor, lang, onText = () => {}, onAudioStart = () => {}, onEnd }) {
+export function startSpeech({ Ctor, lang, onText = () => {}, onAudioStart = () => {}, onQuiet = () => {}, onEnd }) {
   const rec = new Ctor();
   rec.lang = lang;
   rec.interimResults = true;
@@ -62,6 +63,7 @@ export function startSpeech({ Ctor, lang, onText = () => {}, onAudioStart = () =
   let audioStarted = false;
   let stopping = false;
   let done = false;
+  let ended = false; // Safari already closed the session itself
   const timers = {};
   const clear = (name) => { clearTimeout(timers[name]); delete timers[name]; };
 
@@ -70,7 +72,9 @@ export function startSpeech({ Ctor, lang, onText = () => {}, onAudioStart = () =
     done = true;
     for (const name of Object.keys(timers)) clear(name);
     rec.onaudiostart = rec.onresult = rec.onerror = rec.onend = null;
-    try { rec.abort(); } catch {}
+    // Only cancel a session that's still running. Cancelling one that already ended
+    // normally may be what leaves the next one deaf on iOS.
+    if (!ended) { try { rec.abort(); } catch {} }
     onEnd(result);
   }
   const finishWithText = () => finish(text ? { outcome: 'text', text } : { outcome: 'empty' });
@@ -78,7 +82,7 @@ export function startSpeech({ Ctor, lang, onText = () => {}, onAudioStart = () =
   function stop() {
     if (done || stopping) return;
     stopping = true;
-    clear('silence'); clear('deaf'); clear('start'); clear('cap');
+    clear('silence'); clear('deaf'); clear('quiet'); clear('start'); clear('cap');
     try { rec.stop(); } catch { finishWithText(); return; }
     timers.stopWait = setTimeout(finishWithText, STOP_WAIT_MS); // in case 'end' never comes
   }
@@ -87,11 +91,14 @@ export function startSpeech({ Ctor, lang, onText = () => {}, onAudioStart = () =
     audioStarted = true;
     clear('start');
     onAudioStart();
-    if (!heard) timers.deaf = setTimeout(() => finish({ outcome: 'fail', reason: 'deaf' }), DEAF_MS);
+    if (!heard) {
+      timers.quiet = setTimeout(onQuiet, QUIET_MS);
+      timers.deaf = setTimeout(() => finish({ outcome: 'fail', reason: 'deaf' }), DEAF_MS);
+    }
   };
   rec.onresult = (e) => {
     heard = true;
-    clear('deaf');
+    clear('deaf'); clear('quiet');
     text = transcriptOf(e.results);
     onText(text);
     clear('silence');
@@ -103,6 +110,7 @@ export function startSpeech({ Ctor, lang, onText = () => {}, onAudioStart = () =
     else finish(text ? { outcome: 'text', text } : { outcome: 'fail', reason: e.error || 'unknown' });
   };
   rec.onend = () => {
+    ended = true;
     if (stopping || heard || audioStarted) finishWithText();
     else finish({ outcome: 'fail', reason: 'no-start' }); // ended before the mic ever opened
   };

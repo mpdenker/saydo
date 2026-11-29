@@ -6,7 +6,8 @@ import { APP } from '../src/config.js';
 
 const opts = { team: APP.team, hospitals: ['Mercy General'], now: new Date('2026-11-28T17:00:00Z'), timeZone: 'America/New_York' };
 const p = (s, o = {}) => parseTask(s, { ...opts, ...o });
-const row = (title, assignee = null, hospital = null, due = null) => ({ title, assignee, hospital, due });
+const row = (title, who = [], hospital = null, due = null) => ({ title, assignees: Array.isArray(who) ? who : who ? [who] : [], hospital, due });
+const one = (r) => r.assignees.length ? r.assignees.join(' + ') : null;
 
 test('the default team is the six names, in config.js', () => {
   assert.deepEqual(APP.team, ['Adam', 'Lynsey', 'Amir', 'Keegan', 'Terry', 'Jenny']);
@@ -31,7 +32,7 @@ test('your sentence: only the task stays in the title', () => {
 });
 
 test('assignee: the many ways of saying who does it', () => {
-  const who = (s) => [p(s).assignee, p(s).title];
+  const who = (s) => [one(p(s)), p(s).title];
   assert.deepEqual(who('We need Keegan to restock the cart'), ['Keegan', 'Restock the cart']);
   assert.deepEqual(who('Ask Jenny to send the invoice'), ['Jenny', 'Send the invoice']);
   assert.deepEqual(who('Tell Terry to call the OR manager'), ['Terry', 'Call the OR manager']);
@@ -41,19 +42,19 @@ test('assignee: the many ways of saying who does it', () => {
 });
 
 test('a name mentioned anywhere selects the button but stays in the title', () => {
-  assert.deepEqual([p('Call Amir about the order').assignee, p('Call Amir about the order').title], ['Amir', 'Call Amir about the order']);
+  assert.deepEqual([one(p('Call Amir about the order')), p('Call Amir about the order').title], ['Amir', 'Call Amir about the order']);
 });
 
 test('assignee: only when the sentence hands the task to them', () => {
   assert.equal(p('Lynsey needs to send the quote').title, 'Send the quote');
-  assert.equal(p('Assign to Terry: restock the cart').assignee, 'Terry');
-  assert.equal(p('Try to reach the OR director').assignee, null); // "Try" is not Terry
+  assert.equal(one(p('Assign to Terry: restock the cart')), 'Terry');
+  assert.equal(one(p('Try to reach the OR director')), null); // "Try" is not Terry
 });
 
 test('assignee: sound-alike spellings from speech', () => {
-  assert.equal(p('Lindsey follow up on the PO').assignee, 'Lynsey');
-  assert.equal(p('Ameer bring the demo unit').assignee, 'Amir');
-  assert.equal(p('Keagan bring the demo unit').assignee, 'Keegan');
+  assert.equal(one(p('Lindsey follow up on the PO')), 'Lynsey');
+  assert.equal(one(p('Ameer bring the demo unit')), 'Amir');
+  assert.equal(one(p('Keagan bring the demo unit')), 'Keegan');
 });
 
 test('hospital: a known one by its first word, a new one by Hospital / Medical Center / General', () => {
@@ -143,6 +144,18 @@ test('everyday words are not mistaken for team members', () => {
   for (const s of ['Try to reach the OR director', 'Tear down the booth', 'Can you send the invoice',
     'Ask the rep to call', 'Admin needs the forms', 'Jam the printer fix', 'Tara from sales wants a quote',
     'Keep the carts stocked', 'Any updates on the PO', 'Terms need review']) {
-    assert.equal(p(s).assignee, null, s);
+    assert.equal(one(p(s)), null, s);
   }
+});
+
+test('several people at once', () => {
+  assert.deepEqual(p('I want Amir and Jenny to drop off pacemakers tomorrow at Harlem Hospital'),
+    row('Drop off pacemakers', ['Amir', 'Jenny'], 'Harlem Hospital', '2026-11-29'));
+  assert.deepEqual(p('Have Keegan, Terry and Adam restock the cart'), row('Restock the cart', ['Keegan', 'Terry', 'Adam']));
+  assert.deepEqual(p('Lindsay and Ameer, call the rep'), row('Call the rep', ['Lynsey', 'Amir']));
+  assert.deepEqual(p('Drop off pacemakers, Amir and Jenny'), row('Drop off pacemakers', ['Amir', 'Jenny']));
+  assert.deepEqual(p('Ask Terry & Adam to send the quote'), row('Send the quote', ['Terry', 'Adam']));
+  // mentioned in passing: all selected, names stay in the title
+  assert.deepEqual(p('Call Amir about the order Jenny placed'), row('Call Amir about the order Jenny placed', ['Amir', 'Jenny']));
+  assert.deepEqual(p('Call Amir and Jenny about the order'), row('Call Amir and Jenny about the order', ['Amir', 'Jenny']));
 });

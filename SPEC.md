@@ -52,7 +52,7 @@ One page, no router. A segmented control at the top switches between the two lis
 | **Tasks** (default) | Active tasks, newest first. Each row: circle, title, "Added Tue, Nov 24, 3:41 PM". Big mic button at bottom center; a small keyboard button next to it for typing. |
 | **Completed** | Done tasks under date headers ("Today", "Yesterday", "Mon, Nov 23"), newest first. Row: filled check, title (dimmed), "Added … · Done …". |
 | **Capture sheet** | Slides up from the mic button. Shows the live transcript (Web Speech) or a large text field (dictation/typing), plus Cancel and Add. Below the text: **Assign to** (one button per team member), **Hospital** (text field plus buttons for hospitals used before) and **Due** (Tomorrow, 1 week, 2 weeks, 1 month, each showing its actual date, or Custom for any date; a month from Jan 31 is the last day of February). All three are optional; tap a button again to clear it. |
-| **Edit sheet** | Tap a task: edit its title, assignee, hospital and due date. Shows the timestamps read-only. Has a Delete button. |
+| **Edit sheet** | Tap a task: edit its title, assignees, hospital and due date. Shows the timestamps read-only. Has a Delete button. |
 | **Team sheet** | Opened from "Edit team". The names, separated by commas. The default list is `APP.team` in `src/config.js` (approved to be in the public code); an edited list is saved on the phone and wins over the default. |
 | **Settings sheet** (gear icon) | Export, Import, voice mode (Auto / Web Speech / Keyboard dictation), storage status ("Persistent ✓" or "Best-effort"), app version. |
 | **Banners** | Bottom toast: "Added · Undo", "Deleted · Undo", "Imported 12, skipped 30", errors. |
@@ -70,7 +70,7 @@ Empty states: Tasks shows "Tap the mic and say a task." Completed shows "Finishe
   title:       "Email Prof. Lee about lab", // trimmed, 1–500 chars
   createdAt:   "2026-11-24T23:41:07.512Z",  // UTC ISO 8601, set once, never edited
   completedAt: null,                        // or a UTC ISO string
-  assignee:    "Alex",                      // a team member's name, or null
+  assignees:   ["Alex", "Sam"],             // team members' names; [] = nobody
   hospital:    "Mercy General",             // free text, or null
   due:         "2026-11-27"                 // a calendar day (no time, no zone), or null
 }
@@ -84,8 +84,8 @@ Rules, enforced in `src/model.js` (pure functions, unit-tested):
 - `renameTask(task, title)` returns a copy with only `title` changed. **There is no function that changes `createdAt`.** Import also never overwrites an existing task's `createdAt` (see §6).
 - `completeTask(task, now)` sets `completedAt = now`. Completing an already-completed task is a no-op, so a double tap can't move the timestamp.
 - `uncompleteTask(task)` sets `completedAt = null`; `createdAt` is untouched (default from "Open").
-- `setDetails(task, { assignee, hospital, due })` returns a copy with only those three changed. Names are trimmed and capped at 80 characters; an impossible date ("2026-02-30") becomes null.
-- Tasks saved before these fields existed (v0.1) load with all three as null.
+- `setDetails(task, { assignees, hospital, due })` returns a copy with only those three changed. Names are trimmed and capped at 80 characters; an impossible date ("2026-02-30") becomes null.
+- Tasks saved before these fields existed (v0.1) load with them empty; tasks from v0.2–0.4 had one `assignee`, which loads as a one-name `assignees` list. **Several people** can be assigned: each name button toggles on its own, and saying "Amir and Jenny" or "Keegan, Terry and Adam" selects them all.
 - Titles: trim, collapse runs of whitespace, reject empty, cap at 500 characters.
 - Timestamps are stored in UTC; everything shown on screen uses the phone's time zone via `Intl.DateTimeFormat`.
 
@@ -132,7 +132,8 @@ tap mic
 - the microphone doesn't open within **10 s** (long enough to answer the first-time permission prompt). The first time this happens in a launch it only falls back for that one recording; the second time it counts as a failure.
 
 When the mic falls back, the sheet says why in plain words ("Live voice isn't available in this app on this iPhone", "Microphone access for this app is off", …) above the keyboard-dictation instruction.
-- **the deaf-session check:** `audiostart` fired but no `result` within 4 s **and** no `end`. That's the iOS 27 bug pattern. (Real silence also ends up here, which is fine: silence just shows "Didn't catch that.")
+- **the deaf-session check:** `audiostart` fired but no `result` within **12 s** **and** no `end`. That's the iOS 27 bug pattern. At 6 s the sheet says "Not hearing any words yet. Keep talking, or tap Done talking." The first miss in a launch only falls back for that recording (tap the mic again to retry); a second one turns live voice off until the app is reopened.
+- After a session ends normally, the app does **not** call `abort()` on it. Cancelling an already-finished session may be what leaves the next one deaf on iOS.
 
 "Unhealthy" lasts until the app is fully relaunched, because the iOS 27 bug only clears on force-quit. After 3 unhealthy launches in a row, Auto stops trying Web Speech until you pick it again in Settings. This keeps the mic button from making you wait 4 s every time on a phone where Web Speech is broken.
 
@@ -185,7 +186,8 @@ The big **+** in the middle (you asked for it centered and larger) opens the sam
 
 - **Check off:** tap the circle. The row's check fills, then the row slides out about 300 ms later and appears under "Today" in Completed with `completedAt = now`. No haptics (see Fact 5).
 - **Un-complete:** tap the filled check in Completed. The task goes back to Tasks with `completedAt = null`, and it sorts by its original `createdAt`.
-- **Delete:** swipe left on a row (shows a red Delete button) or long-press, then Delete. The row disappears and "Deleted · Undo" shows for 5 s. The task is removed from IndexedDB when the banner ends; Undo cancels that. If the app is closed during those 5 s, the task is already gone.
+- **Delete (Tasks tab only):** swipe a row left. A short swipe leaves it open on a red **Delete** button; a long swipe (past half the row) deletes right away. Tapping elsewhere closes an open row. Open tasks also have **Delete Task** in their edit sheet. "Deleted · Undo" shows for 5 s; the task is removed from IndexedDB at once, and Undo puts the identical task back (same id, same Added time).
+- **Completed tasks are never deleted.** They're the paper trail of what got done: there's no swipe and no Delete button in Completed, the delete function refuses completed tasks, and the app never clears old ones. (Un-completing a task by mistake-tap is still possible; tap it again to re-complete.) The step 4 backup protects the trail if the phone's storage is ever wiped.
 - `prefers-reduced-motion` turns off the slide animations.
 
 ---

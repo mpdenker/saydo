@@ -11,7 +11,7 @@
 - [x] Step 3: mic button with Web Speech + automatic fallback to keyboard dictation *(checked in a browser: real mic-blocked failure, plus a stand-in recognizer for speech, pause, deaf session and nothing-said; the phone test is the next box)*
 - [ ] Step 3: voice-added task saves with undo banner; show me on my phone
 - [ ] Step 4: export/import JSON with no duplicates; tests
-- [ ] Step 4: delete with undo, empty states, mic-denied state, dark mode, safe areas
+- [ ] Step 4: delete with undo, empty states, mic-denied state, dark mode, safe areas *(swipe-left delete with Undo done, Tasks tab only; completed tasks can't be deleted. Mic-denied message done. Phone check pending.)*
 - [ ] README accurate: how to deploy, install on the home screen, back up, and run tests
 - [ ] I add 5 tasks by voice, complete 3, restart the phone, open offline, and everything is there with correct timestamps
 

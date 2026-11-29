@@ -1,5 +1,6 @@
 // The "Assign to / Hospital / Due" part of the New Task and Edit sheets.
-// One picker per sheet; it builds its own buttons and keeps { assignee, hospital, due }.
+// One picker per sheet; it builds its own buttons and keeps { assignees, hospital, due }.
+// Assign to allows several people: each name button turns on and off by itself.
 // Tap a button to choose it; tap it again to clear it. Every field is optional.
 // Due offers Tomorrow / 1 week / 2 weeks / 1 month, each showing its date, or Custom (any date).
 
@@ -38,9 +39,9 @@ function section(title) {
  * @param {{ team: () => string[], hospitals: () => string[], editTeam: () => void }} source
  */
 export function createDetailsPicker(root, source) {
-  let value = { assignee: null, hospital: null, due: null };
+  let value = { assignees: [], hospital: null, due: null };
   // Fields the user chose by hand. autofill() (from what was said) never overrides these.
-  let manual = { assignee: false, hospital: false, due: false };
+  let manual = { assignees: false, hospital: false, due: false };
 
   // Assign to
   const who = section('Assign to');
@@ -82,11 +83,14 @@ export function createDetailsPicker(root, source) {
   function renderTeam() {
     const team = source.team();
     const names = [...team];
-    if (value.assignee && !names.some((n) => same(n, value.assignee))) names.push(value.assignee); // someone since removed
+    for (const a of value.assignees) if (!names.some((n) => same(n, a))) names.push(a); // someone since removed from the team
+    const isOn = (name) => value.assignees.some((a) => same(a, name));
     const buttons = names.map((name) =>
-      chip(name, same(name, value.assignee), () => {
-        manual.assignee = true;
-        value.assignee = same(name, value.assignee) ? null : name;
+      chip(name, isOn(name), () => {
+        manual.assignees = true;
+        value.assignees = isOn(name)
+          ? value.assignees.filter((a) => !same(a, name))
+          : names.filter((n) => n === name || isOn(n)); // keep team order
         renderTeam();
       }));
     buttons.push(team.length
@@ -135,7 +139,7 @@ export function createDetailsPicker(root, source) {
   }
 
   const fill = (details) => {
-    value = { assignee: details.assignee ?? null, hospital: details.hospital ?? null, due: details.due ?? null };
+    value = { assignees: [...(details.assignees ?? [])], hospital: details.hospital ?? null, due: details.due ?? null };
     hospitalInput.value = value.hospital ?? '';
     render();
   };
@@ -143,25 +147,26 @@ export function createDetailsPicker(root, source) {
   return {
     /** Fill with a task's details. They count as chosen, so autofill() leaves them alone. */
     set(details = {}) {
-      manual = { assignee: true, hospital: true, due: true };
+      manual = { assignees: true, hospital: true, due: true };
       fill(details);
     },
     /** Empty, for a new task: everything can be auto-filled. */
     reset() {
-      manual = { assignee: false, hospital: false, due: false };
+      manual = { assignees: false, hospital: false, due: false };
       fill({});
     },
     /** Fill in what was found in the task's words, except fields the user picked by hand. */
     autofill(found) {
       const next = { ...value };
-      for (const field of ['assignee', 'hospital', 'due']) if (!manual[field]) next[field] = found[field] ?? null;
-      if (next.assignee === value.assignee && next.hospital === value.hospital && next.due === value.due) return;
+      if (!manual.assignees) next.assignees = [...(found.assignees ?? [])];
+      for (const field of ['hospital', 'due']) if (!manual[field]) next[field] = found[field] ?? null;
+      if (next.assignees.join('\n') === value.assignees.join('\n') && next.hospital === value.hospital && next.due === value.due) return;
       const typing = document.activeElement === hospitalInput;
       value = next;
       if (!typing) hospitalInput.value = value.hospital ?? '';
       render();
     },
-    get: () => ({ ...value }),
+    get: () => ({ ...value, assignees: [...value.assignees] }),
     refresh: render, // after the team list changes
   };
 }

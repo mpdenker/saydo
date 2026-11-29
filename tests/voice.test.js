@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   choosePath, startSpeech, transcriptOf, createHealth, speechCtor,
-  START_MS, DEAF_MS, SILENCE_MS, MAX_MS, STOP_WAIT_MS,
+  START_MS, DEAF_MS, QUIET_MS, SILENCE_MS, MAX_MS, STOP_WAIT_MS,
 } from '../src/voice.js';
 
 class FakeRec {
@@ -84,7 +84,7 @@ test('onAudioStart fires when the microphone opens', (t) => {
   assert.ok(START_MS >= 10_000, 'long enough to answer the first-time permission prompt');
 });
 
-test('deaf session (iOS 27 bug): audio starts, no result in 4 s -> fail', (t) => {
+test('deaf session (iOS 27 bug): audio starts, no words for 12 s -> fail', (t) => {
   const { rec, ends, tick } = session(t);
   rec.emit('audiostart');
   tick(DEAF_MS - 1);
@@ -178,4 +178,33 @@ test('health: unhealthy for this launch; counts bad launches; a success resets t
   h.markHealthy();
   assert.equal(h.badLaunches(), 0);
   assert.equal(createHealth(null).badLaunches(), 0); // no storage: still works
+});
+
+test('a session that ended normally is not cancelled afterwards (may cause the next one to be deaf)', (t) => {
+  const { s: sess, rec, ends } = session(t);
+  rec.emit('audiostart');
+  rec.say('Drop off pacemakers');
+  sess.stop();
+  rec.emit('end');
+  assert.deepEqual(ends, [{ outcome: 'text', text: 'Drop off pacemakers' }]);
+  assert.ok(!rec.calls.includes('abort'), 'no abort after end');
+  const other = session(t);
+  other.rec.emit('audiostart');
+  other.rec.emit('error', { error: 'no-speech' }); // ended by an error, not 'end': still cancelled
+  assert.ok(other.rec.calls.includes('abort'));
+});
+
+test('quiet hint at 6 s, still listening until 12 s', (t) => {
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let quiet = 0;
+  const ends = [];
+  startSpeech({ Ctor: FakeRec, lang: 'en-US', onQuiet: () => quiet++, onEnd: (r) => ends.push(r) });
+  FakeRec.last.emit('audiostart');
+  t.mock.timers.tick(QUIET_MS);
+  assert.equal(quiet, 1);
+  assert.equal(ends.length, 0);
+  FakeRec.last.say('Call the rep'); // words arrive late: no failure
+  t.mock.timers.tick(DEAF_MS);
+  assert.ok(!ends.some((e) => e.outcome === 'fail'));
 });

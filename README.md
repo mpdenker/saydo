@@ -14,7 +14,7 @@ It's a plain HTML/CSS/JavaScript web app with no framework, no build step, no ru
 | 2 | Manifest, icons, service worker (offline), GitHub Pages | ✅ done · installed on iPhone |
 | + | Assign to, hospital, due date | ✅ done |
 | 3 | Voice add (Web Speech + keyboard-dictation fallback), auto-fill of who / hospital / due | ✅ built · phone test pending |
-| 4 | Export/import, delete with undo, settings, polish | not started |
+| 4 | Swipe to delete with Undo (open tasks only) ✅ · export/import, settings | in progress |
 
 Tap the **mic** and say the whole thing, for example "Amir, bring the loaner scope to Mercy General by Friday". When you pause, the task is saved and shown filled in (title, who, hospital, due date) so you can confirm or fix it, then **Done**. If live voice doesn't work on your phone (no internet, mic blocked, Siri & Dictation off, or the iOS 27 bug), the mic opens a text box, tells you why, and you tap 🎙 on the keyboard; the same auto-fill happens when you tap Add. The big **+** in the middle is for typing. Under the text you can tap who it's assigned to, type or tap a hospital, and tap a due date (Tomorrow, 1 week, 2 weeks, 1 month, or Custom). The team buttons come from `src/config.js` (`APP.team`); **Edit team** changes them on the phone. The design is in [SPEC.md](SPEC.md) and progress is tracked in [CHECKLIST.md](CHECKLIST.md).
 

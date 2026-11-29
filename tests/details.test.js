@@ -11,36 +11,37 @@ const T0 = new Date('2026-11-24T15:00:00.000Z');
 const later = (min) => new Date(T0.getTime() + min * 60_000);
 const NY = 'America/New_York';
 
-test('createTask stores assignee, hospital and due; all default to null', () => {
+test('createTask stores assignees, hospital and due; empty by default', () => {
   const plain = createTask('Call rep', T0);
-  assert.deepEqual([plain.assignee, plain.hospital, plain.due], [null, null, null]);
-  const t = createTask('Deliver demo unit', T0, undefined, { assignee: ' Alex ', hospital: 'Mercy   General', due: '2026-11-27' });
-  assert.equal(t.assignee, 'Alex');
+  assert.deepEqual([plain.assignees, plain.hospital, plain.due], [[], null, null]);
+  const t = createTask('Deliver demo unit', T0, undefined, { assignees: [' Alex ', 'Sam', 'alex'], hospital: 'Mercy   General', due: '2026-11-27' });
+  assert.deepEqual(t.assignees, ['Alex', 'Sam']); // trimmed, no repeats
+  assert.ok(Object.isFrozen(t.assignees));
   assert.equal(t.hospital, 'Mercy General');
   assert.equal(t.due, '2026-11-27');
   assert.equal(validateTask(t), null);
 });
 
-test('setDetails changes only assignee/hospital/due, never createdAt or completedAt', () => {
+test('setDetails changes only assignees/hospital/due, never createdAt or completedAt', () => {
   let t = completeTask(createTask('x', T0), later(10));
   const { createdAt, completedAt } = t;
-  t = setDetails(t, { assignee: 'Sam', hospital: 'St. Luke’s', due: '2026-12-01' });
-  t = setDetails(t, { assignee: 'Jordan', hospital: null, due: null });
+  t = setDetails(t, { assignees: ['Sam'], hospital: 'St. Luke’s', due: '2026-12-01' });
+  t = setDetails(t, { assignees: ['Jordan', 'Riley'], hospital: null, due: null });
   assert.equal(t.createdAt, createdAt);
   assert.equal(t.completedAt, completedAt);
-  assert.deepEqual([t.assignee, t.hospital, t.due], ['Jordan', null, null]);
+  assert.deepEqual([t.assignees, t.hospital, t.due], [['Jordan', 'Riley'], null, null]);
   assert.ok(Object.isFrozen(t));
 });
 
 test('setDetails returns the same task when nothing changed', () => {
-  const t = createTask('x', T0, undefined, { assignee: 'Casey' });
-  assert.equal(setDetails(t, { assignee: 'Casey ' }), t);
+  const t = createTask('x', T0, undefined, { assignees: ['Casey', 'Morgan'] });
+  assert.equal(setDetails(t, { assignees: ['Casey ', 'Morgan'] }), t);
 });
 
 test('details survive rename, complete and uncomplete', () => {
-  let t = createTask('x', T0, undefined, { assignee: 'Morgan', hospital: 'County', due: '2026-11-30' });
+  let t = createTask('x', T0, undefined, { assignees: ['Morgan'], hospital: 'County', due: '2026-11-30' });
   t = uncompleteTask(completeTask(renameTask(t, 'y'), later(1)));
-  assert.deepEqual([t.assignee, t.hospital, t.due], ['Morgan', 'County', '2026-11-30']);
+  assert.deepEqual([t.assignees, t.hospital, t.due], [['Morgan'], 'County', '2026-11-30']);
 });
 
 test('invalid due dates are dropped, not stored', () => {
@@ -60,12 +61,17 @@ test('cleanName trims, collapses spaces, caps length, and turns blank into null'
 
 test('validateTask rejects bad details and accepts tasks saved before details existed', () => {
   const t = createTask('x', T0);
-  assert.match(validateTask({ ...t, assignee: '  ' }), /assignee/);
+  assert.match(validateTask({ ...t, assignees: ['  '] }), /assignees/);
+  assert.match(validateTask({ ...t, assignees: 'Sam' }), /assignees/);
   assert.match(validateTask({ ...t, hospital: 42 }), /hospital/);
   assert.match(validateTask({ ...t, due: '2026-11-31' }), /due/);
   const old = { id: t.id, title: 'old', createdAt: t.createdAt, completedAt: null }; // a v0.1 task
   assert.equal(validateTask(old), null);
-  assert.deepEqual(withDefaults(old), { ...old, assignee: null, hospital: null, due: null });
+  assert.deepEqual(withDefaults(old), { ...old, assignees: [], hospital: null, due: null });
+  // v0.2–0.4 stored one assignee: it becomes a one-name list
+  const single = { ...old, assignee: 'Sam', hospital: 'County', due: '2026-12-01' };
+  assert.deepEqual(withDefaults(single), { ...old, assignees: ['Sam'], hospital: 'County', due: '2026-12-01' });
+  assert.equal(validateTask(withDefaults(single)), null);
 });
 
 test('parseTeam splits on commas and new lines, drops blanks and repeats', () => {

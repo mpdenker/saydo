@@ -52,7 +52,7 @@ function metaFor(task, now) {
 // "Alex · Mercy General · Due Tomorrow"; overdue dates in red while the task is open.
 function tagsFor(task, now) {
   const parts = [];
-  if (task.assignee) parts.push(el('span', 'who', task.assignee));
+  if (task.assignees.length) parts.push(el('span', 'who', task.assignees.join(', ')));
   if (task.hospital) parts.push(el('span', 'where', task.hospital));
   if (task.due) {
     const late = !task.completedAt && isOverdue(task.due, now);
@@ -84,7 +84,16 @@ function rowFor(task, now) {
   if (tags) body.append(tags);
   body.append(metaFor(task, now));
 
-  li.append(check, body);
+  // The row's content slides left over a red Delete button (open tasks only).
+  const main = el('div', 'row-main');
+  main.append(check, body);
+  if (!shown.completedAt) {
+    const del = el('button', 'row-delete', 'Delete');
+    del.type = 'button';
+    del.tabIndex = -1; // reachable by swiping, or Delete Task in the edit sheet
+    li.append(del);
+  }
+  li.append(main);
   return li;
 }
 
@@ -131,6 +140,7 @@ function render() {
     }
   }
   $('list').replaceChildren(frag);
+  openRow = null;
 }
 
 function setView(view) {
@@ -190,6 +200,7 @@ async function saveNewTask(raw, details = {}) {
 }
 
 async function removeTask(id) {
+  if (state.tasks.get(id)?.completedAt) return; // completed tasks are the record: never deleted
   try {
     await db.deleteTask(id);
     state.tasks.delete(id);
@@ -200,8 +211,11 @@ async function removeTask(id) {
   }
 }
 
+// ["Amir"] -> "Amir"; ["Amir", "Jenny"] -> "Amir and Jenny"; three or more -> "Amir, Jenny and Terry"
+const listNames = (names) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+
 function showAddedToast(task, truncated) {
-  const added = task.assignee ? `Added for ${task.assignee}` : 'Added';
+  const added = task.assignees.length ? `Added for ${listNames(task.assignees)}` : 'Added';
   showToast(truncated ? `${added} (shortened to 500 characters)` : added, 'Undo', () => removeTask(task.id));
 }
 
@@ -257,13 +271,13 @@ const KEYBOARD_HINT = 'Tap the 🎙 key at the bottom of the keyboard, say the t
 const WHY = {
   'no-speech-api': 'Live voice isn’t available in this app on this iPhone.',
   offline: 'You’re offline, and live voice needs internet.',
-  failed: 'Live voice didn’t work a moment ago. Close and reopen the app to try it again.',
+  failed: 'Live voice didn’t work twice in a row (a known iOS bug). Fully close and reopen the app to reset it.',
   'bad-launches': 'Live voice hasn’t worked the last few times, so it’s off for now.',
   'not-allowed': 'Microphone access for this app is off.',
   'service-not-allowed': 'Live voice needs Siri & Dictation turned on in Settings.',
   network: 'Live voice couldn’t reach Apple’s speech service.',
   'audio-capture': 'The microphone is in use by something else.',
-  deaf: 'Live voice isn’t hearing anything (a known iOS bug). Close and reopen the app to try it again.',
+  deaf: 'Live voice didn’t pick up any words that time.',
   'no-start': 'The microphone didn’t start.',
 };
 const keyboardHint = (why) => `${WHY[why] ?? 'Live voice isn’t working right now.'}\n${KEYBOARD_HINT}`;
@@ -300,7 +314,9 @@ function openCapture(mode = 'type', hint = null) {
 // What the task's words say about who / where / when.
 const parseFor = (text) => parseTask(text, { team: state.team, hospitals: recentHospitals([...state.tasks.values()]) });
 
-let noStarts = 0; // live voice that never started this launch (the first one may be the permission prompt)
+// Misses this launch. One miss can be a fluke (a slow permission prompt, a pause before talking);
+// the second of the same kind turns live voice off until the app is reopened.
+const misses = { 'no-start': 0, deaf: 0 };
 
 // The mic button. Everything up to rec.start() runs inside this tap, which iOS requires.
 function onMic() {
@@ -324,6 +340,7 @@ function onMic() {
     Ctor,
     lang: navigator.language || 'en-US',
     onAudioStart: () => setHint('Listening. Say who, what, where and when, then pause.'),
+    onQuiet: () => setHint('Not hearing any words yet. Keep talking, or tap Done talking.'),
     onText: (text) => {
       // Show just the task; who / where / when go to the buttons as you talk.
       const found = parseFor(text);
@@ -345,8 +362,12 @@ async function onListenEnd(result) {
   if (result.outcome === 'cancelled' || !$('capture').open) return;
   if (result.outcome === 'fail') {
     console.warn('Web Speech failed:', result.reason);
-    // A first "didn't start" can just be the permission prompt being answered slowly: try again next tap.
-    if (result.reason !== 'no-start' || ++noStarts >= 2) voiceHealth.markUnhealthy();
+    const soft = result.reason in misses;
+    if (!soft || ++misses[result.reason] >= 2) voiceHealth.markUnhealthy();
+    else if (result.reason === 'deaf') {
+      setCaptureMode('dictation', `${WHY.deaf}\nTap the mic again to retry, or tap the 🎙 key on the keyboard and say it.`);
+      return;
+    }
     setCaptureMode('dictation', keyboardHint(result.reason));
     return;
   }
@@ -356,7 +377,7 @@ async function onListenEnd(result) {
     return;
   }
   voiceHealth.markHealthy();
-  noStarts = 0;
+  misses['no-start'] = misses.deaf = 0;
   const found = parseFor(result.text);
   capturePicker.autofill(found);
   await saveAndReview(found.title, capturePicker.get());
@@ -417,6 +438,7 @@ function openEdit(id) {
   $('edit-created').textContent = formatStamp(task.createdAt, now);
   $('edit-done').textContent = task.completedAt ? formatStamp(task.completedAt, now) : '';
   $('edit-done').hidden = $('edit-done-label').hidden = !task.completedAt;
+  $('edit-delete').hidden = !!task.completedAt; // completed tasks can't be deleted
   $('edit-save').disabled = false;
   editPicker.set(task);
   $('edit').showModal();
@@ -446,6 +468,130 @@ async function saveEdit(id, text, details) {
   if (cleanTitle(text).truncated) showToast('Shortened to 500 characters');
 }
 
+// ---------- Delete (open tasks only) ----------
+//
+// Completed tasks are a paper trail of what got done, so nothing in the app deletes them:
+// no swipe in Completed, no Delete button for them, and this function refuses.
+
+async function deleteActiveTask(id, li) {
+  const task = state.tasks.get(id);
+  if (!task || task.completedAt || state.pending.has(id)) return;
+  if (openRow === li) openRow = null;
+  try {
+    await db.deleteTask(id);
+  } catch (err) {
+    console.error(err);
+    showToast('Couldn’t delete. Try again.');
+    render();
+    return;
+  }
+  if (li?.isConnected) {
+    setX(li.querySelector('.row-main'), -li.offsetWidth, true); // slide the rest of the way out
+    await wait(180);
+    li.style.height = `${li.offsetHeight}px`;
+    void li.offsetHeight;
+    li.classList.add('leaving');
+    li.style.height = '0px';
+    await wait(260);
+  }
+  state.tasks.delete(id);
+  render();
+  showToast('Deleted', 'Undo', async () => {
+    try {
+      await db.putTask(task); // the same task back: same id, same Added time
+      state.tasks.set(id, task);
+      render();
+    } catch (err) {
+      console.error(err);
+      showToast('Couldn’t undo. Try again.');
+    }
+  });
+}
+
+$('edit-delete').addEventListener('click', () => {
+  const id = state.editingId;
+  state.editingId = null;
+  $('edit').close('cancel');
+  deleteActiveTask(id, document.querySelector(`.row[data-id="${id}"]`));
+});
+
+// ---------- Swipe left to delete (Tasks tab) ----------
+// Swipe a row left: a short swipe leaves it open showing Delete; a long one (past half the
+// row) deletes right away. Tapping anywhere else closes an open row. Vertical drags scroll.
+
+const OPEN_X = -88;
+let swipe = null;       // the drag in progress
+let openRow = null;     // a row left open on its Delete button
+let ignoreClicksUntil = 0;
+
+function setX(main, x, animate) {
+  if (!main) return;
+  main.classList.toggle('dragging', !animate);
+  main.style.transform = x ? `translateX(${x}px)` : '';
+  main.parentElement?.classList.toggle('swiped', x !== 0);
+}
+function closeOpenRow() {
+  if (openRow) setX(openRow.querySelector('.row-main'), 0, true);
+  openRow = null;
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (openRow && !openRow.contains(e.target)) {
+    closeOpenRow();
+    if ($('list').contains(e.target)) ignoreClicksUntil = performance.now() + 500; // that tap only closes it
+  }
+}, true);
+
+$('list').addEventListener('pointerdown', (e) => {
+  const main = e.target.closest('.row-main');
+  if (!main || state.view !== 'active' || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  const row = main.closest('.row');
+  if (!row.querySelector('.row-delete')) return;
+  swipe = { row, main, id: row.dataset.id, x0: e.clientX, y0: e.clientY, base: row === openRow ? OPEN_X : 0, dir: null, x: 0, pointerId: e.pointerId };
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!swipe || e.pointerId !== swipe.pointerId) return;
+  const dx = e.clientX - swipe.x0;
+  const dy = e.clientY - swipe.y0;
+  if (!swipe.dir) {
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    swipe.dir = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    if (swipe.dir === 'y') { swipe = null; return; } // scrolling, not swiping
+    try { swipe.main.setPointerCapture(e.pointerId); } catch {}
+  }
+  swipe.x = Math.min(0, swipe.base + dx);
+  setX(swipe.main, swipe.x, false);
+});
+
+function endSwipe(e) {
+  if (!swipe || e.pointerId !== swipe.pointerId) return;
+  const s = swipe;
+  swipe = null;
+  if (!s.dir) return; // it was a tap
+  ignoreClicksUntil = performance.now() + 500; // the end of a swipe isn't a tap on the row
+  const cancelled = e.type === 'pointercancel';
+  if (!cancelled && s.x < -s.row.offsetWidth * 0.5) {
+    deleteActiveTask(s.id, s.row);
+  } else if (!cancelled && s.x < OPEN_X / 2) {
+    if (openRow && openRow !== s.row) closeOpenRow();
+    setX(s.main, OPEN_X, true);
+    openRow = s.row;
+  } else {
+    setX(s.main, 0, true);
+    if (openRow === s.row) openRow = null;
+  }
+}
+window.addEventListener('pointerup', endSwipe);
+window.addEventListener('pointercancel', endSwipe);
+
+$('list').addEventListener('click', (e) => {
+  if (performance.now() < ignoreClicksUntil) {
+    e.stopPropagation();
+    e.preventDefault();
+  }
+}, true);
+
 // ---------- Events ----------
 
 for (const tab of document.querySelectorAll('[role="tab"]')) {
@@ -455,7 +601,8 @@ for (const tab of document.querySelectorAll('[role="tab"]')) {
 $('list').addEventListener('click', (e) => {
   const row = e.target.closest('.row');
   if (!row) return;
-  if (e.target.closest('.check')) toggleTask(row.dataset.id, row);
+  if (e.target.closest('.row-delete')) deleteActiveTask(row.dataset.id, row);
+  else if (e.target.closest('.check')) toggleTask(row.dataset.id, row);
   else if (e.target.closest('.body')) openEdit(row.dataset.id);
 });
 
@@ -608,7 +755,7 @@ async function start() {
   $('app-name').textContent = APP.name;
   try {
     for (const stored of await db.getAllTasks()) {
-      const t = withDefaults(stored); // tasks from before assignee/hospital/due get nulls
+      const t = withDefaults(stored); // older tasks: no details -> empty; one assignee -> a one-name list
       const problem = validateTask(t);
       if (problem) console.warn(`Skipping stored task ${t?.id}: ${problem}`);
       else state.tasks.set(t.id, Object.freeze(t));
