@@ -118,8 +118,19 @@ function findHospital(text, known) {
 
 // ---------- Assignee ----------
 
-// A rough sound-alike key, so "Ameer" finds Amir.
-const soundKey = (w) => w.toLowerCase().replace(/[^a-z]/g, '').replace(/(?!^)[aeiouyhw]/g, '').replace(/(.)\1+/g, '$1');
+// How a name sounds, roughly, so the spellings speech recognition picks still match:
+// "Lindsay", "Lindsy", "Lynzie" -> Lynsey; "Ameer", "Emir" -> Amir; "Keagan" -> Keegan; "Teri" -> Terry.
+// Every vowel group becomes "a", look-alike consonants are merged, doubles collapse.
+export function soundOf(word) {
+  return word.toLowerCase()
+    .replace(/['’]s$/, '')
+    .replace(/[^a-z]/g, '')
+    .replace(/ph/g, 'f').replace(/ck|q|c(?=[aou]|$)/g, 'k').replace(/c/g, 's')
+    .replace(/z/g, 's').replace(/x/g, 'ks').replace(/nds/g, 'ns').replace(/dg/g, 'j')
+    .replace(/(?!^)h/g, '')
+    .replace(/[aeiouy]+/g, 'a')
+    .replace(/(.)\1+/g, '$1');
+}
 
 function editDistance(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -133,38 +144,44 @@ function editDistance(a, b) {
 }
 
 /**
- * The team member a spoken word refers to, or null. Exact (any case) always counts.
- * Speech spellings count for capitalized words: same sound ("Ameer"), or, where the
- * sentence clearly names someone (`loose`), up to 2 letters off ("Lindsay" for Lynsey).
+ * The team member a spoken word refers to, or null.
+ * - Same spelling (any case) or same sound: always a match.
+ * - `loose` (the sentence is clearly naming someone: "I want __ to"): also one sound off,
+ *   for words of 5+ letters ("Amira", "Adams"). Short everyday words ("Try") never stretch to a name.
+ * When several people are close, the closest wins; it's never "the first one in the list".
  */
 function matchName(word, team, loose = false) {
   const clean = word.replace(/['’]s$/i, '').replace(/[^\p{L}]/gu, '');
-  if (!clean) return null;
+  if (clean.length < 2) return null;
   const exact = team.find((n) => n.toLowerCase() === clean.toLowerCase());
   if (exact) return exact;
-  if (!/^\p{Lu}/u.test(clean)) return null;
-  const vowel = (c) => /[aeiou]/i.test(c);
-  const w = clean.toLowerCase();
-  return team.find((n) => {
-    const name = n.toLowerCase();
-    const sameStart = name[0] === w[0] || (vowel(name[0]) && vowel(w[0]));
-    if (!sameStart || Math.abs(name.length - w.length) > 1) return false;
-    return soundKey(name) === soundKey(w) || (loose && editDistance(name, w) <= 2);
-  }) ?? null;
+  if (!loose && !/^\p{Lu}/u.test(clean)) return null; // in passing, only capitalized words can be names
+  const sound = soundOf(clean);
+  // In passing ("Tara from sales"), sounding alike isn't enough: the spelling must be close too.
+  const same = team.filter((n) => soundOf(n) === sound && (loose || editDistance(n.toLowerCase(), clean.toLowerCase()) <= 2));
+  if (same.length === 1) return same[0];
+  if (same.length > 1 || !loose || clean.length < 5) return null;
+  const scored = team.map((n) => [n, editDistance(soundOf(n), sound)]).filter(([, d]) => d <= 1);
+  if (scored.length !== 1) return null; // none close, or ambiguous between two people
+  return scored[0][0];
 }
 
 const DOER = '(?:needs to|need to|should|has to|have to|is going to|is gonna|will|must|can|could|is to)';
-const AFTER_NAME = `(?:\\s*[,:]\\s*|\\s+${DOER}\\s+|\\s+(?:can you|could you|please|to)\\s+|\\s+)`;
+const AFTER_NAME = `(?:\\s*[,:]\\s*|\\s+${DOER}\\s+|\\s+(?:can you|could you|please|to)\\s+)`;
 
 function findAssignee(text, team) {
   if (!team.length) return null;
   const rules = [
     // "I want Amir to drop off…" / "We need Lynsey to…" / "I'd like Terry to…"
-    new RegExp(`(?:(?:I|we)\\s+)?(?:want|need|would like|['’]d like)\\s+(${WORD})\\s+to\\s+`, 'iu'),
+    new RegExp(`(?:(?:I|we)(?:['’]d)?\\s+)?(?:want|need|would like|like)\\s+(${WORD})\\s+to\\s+`, 'iu'),
+    // "Can Jenny drop off…" / "Could Terry please…" at the start
+    new RegExp(`^\\s*(?:can|could|would|will)\\s+(${WORD})\\s+(?:please\\s+)?`, 'iu'),
     // "Ask Amir to…" / "Tell Keegan to…" / "Get Jenny to…" / "Have Adam (to) call…"
     new RegExp(`(?:ask|tell|get|remind)\\s+(${WORD})\\s+to\\s+|have\\s+(${WORD})\\s+(?:to\\s+)?`, 'iu'),
-    // "Amir, bring…" / "Amir needs to bring…" / "Hey Amir bring…" at the start
+    // "Amir, bring…" / "Amir needs to bring…" / "Hey Amir, bring…" at the start
     new RegExp(`^\\s*(?:hey\\s+|ok(?:ay)?\\s+)?(${WORD})${AFTER_NAME}`, 'iu'),
+    // "Amir bring…" (no comma), but not someone being talked about: "Tara from sales wants…", "Jen said…"
+    new RegExp(`^\\s*(?:hey\\s+|ok(?:ay)?\\s+)?(${WORD})\\s+(?!(?:from|of|at|in|and|or|is|was|said|says|wants|wanted|called|asked|with|who|at)\\b)`, 'iu'),
     // "…and Amir needs to bring…" / "Amir should…" anywhere
     new RegExp(`(${WORD})\\s+${DOER}\\s+`, 'iu'),
     // "…assign to Amir" / "give it to Amir" / "for Amir"
@@ -172,10 +189,11 @@ function findAssignee(text, team) {
     // "…, Amir." at the very end
     new RegExp(`[,–—-]\\s*(${WORD})\\s*[.!]?\\s*$`, 'iu'),
   ];
-  for (const re of rules) {
+  for (const rule of rules) {
+    const [re, loose] = Array.isArray(rule) ? rule : [rule, true];
     const g = new RegExp(re.source, re.flags + 'g');
     for (let m; (m = g.exec(text)); ) {
-      const name = matchName(m[1] ?? m[2], team, true);
+      const name = matchName(m[1] ?? m[2], team, loose);
       if (name) return { name, index: m.index, length: m[0].length };
       if (m[0].length === 0) g.lastIndex++;
     }

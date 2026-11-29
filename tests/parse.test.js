@@ -99,3 +99,50 @@ test('works without a team or known hospitals', () => {
   assert.deepEqual(p('Amir bring the scope tomorrow', { team: [], hospitals: [] }),
     row('Amir bring the scope', null, null, '2026-11-29'));
 });
+
+// Every team member, the spellings iPhone speech tends to use, and many ways of saying it.
+const SPOKEN = {
+  Adam: ['Adam', 'adam', 'Adams', 'Addam'],
+  Lynsey: ['Lynsey', 'Lindsay', 'Lindsey', 'Linsey', 'Lynsie', 'Lindsy', 'Lynzie', 'lindsay'],
+  Amir: ['Amir', 'Ameer', 'Emir', 'Amira', 'amir'],
+  Keegan: ['Keegan', 'Keagan', 'Kegan', 'Keegin', 'Keegen', 'keegan'],
+  Terry: ['Terry', 'Teri', 'Terri', 'Terrie', 'terry'],
+  Jenny: ['Jenny', 'Jenni', 'Jennie', 'Jenney', 'jenny'],
+};
+const SAYINGS = [
+  (n) => `I want ${n} to drop off pacemakers tomorrow at Harlem Hospital`,
+  (n) => `${n} drop off pacemakers tomorrow at Harlem Hospital`,
+  (n) => `${n}, drop off pacemakers tomorrow at Harlem Hospital`,
+  (n) => `Have ${n} drop off pacemakers tomorrow at Harlem Hospital`,
+  (n) => `Ask ${n} to drop off pacemakers tomorrow at Harlem Hospital`,
+  (n) => `${n} needs to drop off pacemakers tomorrow at Harlem Hospital`,
+  (n) => `Drop off pacemakers tomorrow at Harlem Hospital for ${n}`,
+  (n) => `Drop off pacemakers at Harlem Hospital tomorrow, ${n}`,
+  (n) => `I need ${n} to drop off pacemakers at Harlem Hospital tomorrow.`,
+  (n) => `Can ${n} drop off pacemakers tomorrow at Harlem Hospital`,
+  (n) => `I'd like ${n} to drop off pacemakers tomorrow at Harlem Hospital`,
+  (n) => `Tell ${n} to drop off pacemakers tomorrow at Harlem Hospital`,
+];
+
+test('every team member, every spelling, every way of saying it: same clean result', () => {
+  const wrong = [];
+  for (const [who, spellings] of Object.entries(SPOKEN)) {
+    for (const spelled of spellings) {
+      for (const say of SAYINGS) {
+        const sentence = say(spelled);
+        const got = p(sentence, { hospitals: [] });
+        const want = row('Drop off pacemakers', who, 'Harlem Hospital', '2026-11-29');
+        if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${sentence} -> ${JSON.stringify(got)}`);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('everyday words are not mistaken for team members', () => {
+  for (const s of ['Try to reach the OR director', 'Tear down the booth', 'Can you send the invoice',
+    'Ask the rep to call', 'Admin needs the forms', 'Jam the printer fix', 'Tara from sales wants a quote',
+    'Keep the carts stocked', 'Any updates on the PO', 'Terms need review']) {
+    assert.equal(p(s).assignee, null, s);
+  }
+});
