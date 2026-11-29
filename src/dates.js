@@ -111,3 +111,31 @@ export function dueChoices(now = new Date(), timeZone = deviceTimeZone(), locale
   ];
   return picks.map(([label, key]) => ({ key, label, date: dayLabel(key, now, timeZone, locale) }));
 }
+
+// ---------- Completed, by month ----------
+
+/** "November 2026" for a "2026-11" key. */
+export function monthLabel(monthKey, locale = 'en-US') {
+  const [y, m] = monthKey.split('-').map(Number);
+  return fmt(locale, { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(Date.UTC(y, m - 1, 1)));
+}
+
+/**
+ * Completed tasks grouped by the local month they were completed in, and within each
+ * month by day. Returns [{ key: "2026-11", label: "November 2026", count, days: [{ key, label, tasks }] }],
+ * newest month first.
+ */
+export function groupCompletedByMonth(tasks, now = new Date(), timeZone = deviceTimeZone(), locale = 'en-US') {
+  const months = [];
+  for (const day of groupCompleted(tasks, now, timeZone, locale)) {
+    const key = day.key.slice(0, 7);
+    let month = months.at(-1);
+    if (!month || month.key !== key) {
+      month = { key, label: monthLabel(key, locale), count: 0, days: [] };
+      months.push(month);
+    }
+    month.days.push(day);
+    month.count += day.tasks.length;
+  }
+  return months;
+}

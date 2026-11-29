@@ -50,7 +50,7 @@ One page, no router. A segmented control at the top switches between the two lis
 | Screen | What's on it |
 |---|---|
 | **Tasks** (default) | Active tasks, newest first. Each row: circle, title, "Added Tue, Nov 24, 3:41 PM". Big mic button at bottom center; a small keyboard button next to it for typing. |
-| **Completed** | Done tasks under date headers ("Today", "Yesterday", "Mon, Nov 23"), newest first. Row: filled check, title (dimmed), "Added … · Done …". |
+| **Completed** | One dropdown per month ("November 2026 · 12"), newest first; inside, done tasks under date headers ("Today", "Yesterday", "Mon, Nov 23"), newest first. Row: filled check, title (dimmed), "Added … · Done …". |
 | **Capture sheet** | Slides up from the mic button. Shows the live transcript (Web Speech) or a large text field (dictation/typing), plus Cancel and Add. Below the text: **Assign to** (one button per team member), **Hospital** (text field plus buttons for hospitals used before) and **Due** (Tomorrow, 1 week, 2 weeks, 1 month, each showing its actual date, or Custom for any date; a month from Jan 31 is the last day of February). All three are optional; tap a button again to clear it. |
 | **Edit sheet** | Tap a task: edit its title, assignees, hospital and due date. Shows the timestamps read-only. Has a Delete button. |
 | **Team sheet** | Opened from "Edit team". The names, separated by commas. The default list is `APP.team` in `src/config.js` (approved to be in the public code); an edited list is saved on the phone and wins over the default. |
@@ -96,6 +96,8 @@ Rules, enforced in `src/model.js` (pure functions, unit-tested):
 ---
 
 ## 3. Date grouping (Completed view)
+
+**Months (added on request):** Completed is a list of dropdowns, one per month and year a task was completed in ("November 2026", "October 2026", "December 2025"), newest first, each with a count. The newest month starts open and older ones closed; each stays as you left it while the app is open. Inside a month, tasks are under the day headings below. `groupCompletedByMonth()` builds this on top of `groupCompleted()` and uses the same local-time rules, so 11:30 PM on Oct 31 counts as October.
 
 `groupCompleted(tasks, now, timeZone)` is a pure function, so tests can pin both `now` and the zone.
 

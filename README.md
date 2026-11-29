@@ -13,6 +13,7 @@ It's a plain HTML/CSS/JavaScript web app with no framework, no build step, no ru
 | 1 | Task model, IndexedDB, Tasks + Completed lists, typed add, check-off, tests | ✅ done |
 | 2 | Manifest, icons, service worker (offline), GitHub Pages | ✅ done · installed on iPhone |
 | + | Assign to, hospital, due date | ✅ done |
+| + | Completed grouped into month dropdowns | ✅ done |
 | 3 | Voice add (Web Speech + keyboard-dictation fallback), auto-fill of who / hospital / due | ✅ built · phone test pending |
 | 4 | Swipe to delete with Undo (open tasks only) ✅ · export/import, settings | in progress |
 

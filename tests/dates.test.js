@@ -104,3 +104,29 @@ test('defaults use the device time zone without throwing', () => {
   assert.match(key, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(dayLabel(key), 'Today');
 });
+
+test('groupCompletedByMonth: month and year of completion, newest first, days inside', async () => {
+  const { groupCompletedByMonth, monthLabel } = await import('../src/dates.js');
+  const { createTask, completeTask } = await import('../src/model.js');
+  const NY = 'America/New_York';
+  const now = new Date('2026-11-28T17:00:00Z');
+  const done = (title, iso) => completeTask(createTask(title, new Date('2025-06-01T12:00:00Z')), new Date(iso));
+  const tasks = [
+    done('a', '2026-11-28T15:00:00Z'),
+    done('b', '2026-11-02T15:00:00Z'),
+    done('c', '2026-10-31T15:00:00Z'),
+    done('d', '2026-11-01T03:30:00Z'), // 11:30 PM Oct 31 in New York: October
+    done('e', '2025-12-24T15:00:00Z'),
+    createTask('still open', now),
+  ];
+  const months = groupCompletedByMonth(tasks, now, NY);
+  assert.deepEqual(months.map((m) => [m.key, m.label, m.count]), [
+    ['2026-11', 'November 2026', 2],
+    ['2026-10', 'October 2026', 2],
+    ['2025-12', 'December 2025', 1],
+  ]);
+  assert.deepEqual(months[0].days.map((d) => d.label), ['Today', 'Mon, Nov 2']);
+  assert.deepEqual(months[1].days.map((d) => d.tasks.map((t) => t.title)), [['d', 'c']]);
+  assert.equal(monthLabel('2027-01'), 'January 2027');
+  assert.deepEqual(groupCompletedByMonth([], now, NY), []);
+});

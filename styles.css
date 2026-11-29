@@ -93,6 +93,50 @@ main {
 }
 .day:first-child { margin-top: 8px; }
 
+/* Completed: one dropdown per month */
+.month { margin: 10px 0 0; }
+.month + .month { margin-top: 12px; }
+.month summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 20px;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.month summary::-webkit-details-marker { display: none; }
+.month summary::after {            /* chevron: › closed, ⌄ open */
+  content: "";
+  width: 9px;
+  height: 9px;
+  margin-left: 4px;
+  border-right: 2.5px solid var(--text2);
+  border-bottom: 2.5px solid var(--text2);
+  transform: rotate(-45deg);
+  transition: transform .2s;
+}
+.month[open] summary::after { transform: rotate(45deg) translate(-2px, -2px); }
+.month-name { flex: 1; }
+.month-count {
+  min-width: 28px;
+  padding: 2px 9px;
+  border-radius: 12px;
+  background: var(--seg-bg);
+  color: var(--text2);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+}
+.month[open] summary { margin-bottom: 2px; }
+.month .day { font-size: 15px; font-weight: 600; color: var(--text2); text-transform: none; margin: 14px 6px 6px; }
+
 .rows {
   list-style: none;
   margin: 0;

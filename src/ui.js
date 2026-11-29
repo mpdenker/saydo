@@ -6,7 +6,7 @@ import {
   cleanTitle, createTask, renameTask, setDetails, completeTask, uncompleteTask,
   activeTasks, validateTask, withDefaults, parseTeam, recentHospitals,
 } from './model.js';
-import { formatStamp, groupCompleted, localDateKey, dueLabel, isOverdue } from './dates.js';
+import { formatStamp, groupCompletedByMonth, localDateKey, dueLabel, isOverdue } from './dates.js';
 import { createDetailsPicker } from './details.js';
 import { speechCtor, choosePath, startSpeech, createHealth, MAX_BAD_LAUNCHES } from './voice.js';
 import { parseTask } from './parse.js';
@@ -23,6 +23,7 @@ const state = {
   editingId: null,
   todayKey: localDateKey(new Date()),
   team: [],           // names, saved only on this device (settings store)
+  months: new Map(),  // Completed tab: month key -> open (true) / closed (false), as you left it
 };
 
 // ---------- Rendering ----------
@@ -126,18 +127,27 @@ function render() {
       frag.append(ul);
     }
   } else {
-    const groups = groupCompleted(all, now);
-    if (!groups.length) frag.append(emptyState('No completed tasks', 'Finished tasks show up here.'));
-    for (const g of groups) {
-      const section = el('section');
-      const h = el('h2', 'day', g.label);
-      h.id = `day-${g.key}`;
-      const ul = el('ul', 'rows');
-      ul.setAttribute('aria-labelledby', h.id);
-      for (const t of g.tasks) ul.append(rowFor(t, now));
-      section.append(h, ul);
-      frag.append(section);
-    }
+    // One dropdown per month ("November 2026 · 12"), days inside. The newest month starts
+    // open, older ones closed; after that each stays the way you left it.
+    const months = groupCompletedByMonth(all, now);
+    if (!months.length) frag.append(emptyState('No completed tasks', 'Finished tasks show up here.'));
+    months.forEach((m, i) => {
+      const box = el('details', 'month');
+      box.open = state.months.get(m.key) ?? i === 0;
+      box.addEventListener('toggle', () => state.months.set(m.key, box.open));
+      const summary = el('summary');
+      summary.append(el('span', 'month-name', m.label), el('span', 'month-count', String(m.count)));
+      box.append(summary);
+      for (const g of m.days) {
+        const h = el('h2', 'day', g.label);
+        h.id = `day-${g.key}`;
+        const ul = el('ul', 'rows');
+        ul.setAttribute('aria-labelledby', h.id);
+        for (const t of g.tasks) ul.append(rowFor(t, now));
+        box.append(h, ul);
+      }
+      frag.append(box);
+    });
   }
   $('list').replaceChildren(frag);
   openRow = null;
