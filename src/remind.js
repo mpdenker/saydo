@@ -24,13 +24,13 @@ export const reminderRecipients = (task, me) => task.assignees.filter((n) => n.t
 const listNames = (names) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
 /**
- * Hi Amir, have you completed this task yet?
+ * Hey Amir, is this done yet?
  * "Drop off pacemakers" (Harlem Hospital, due Tomorrow)
  */
 export function reminderText(task, recipients, now = new Date(), timeZone = deviceTimeZone()) {
   const extra = [task.hospital, task.due ? `due ${dueLabel(task.due, now, timeZone)}` : null].filter(Boolean);
-  const greeting = recipients.length ? `Hi ${listNames(recipients)}, have` : 'Have';
-  return `${greeting} you completed this task yet?\n“${task.title}”${extra.length ? ` (${extra.join(', ')})` : ''}`;
+  const greeting = recipients.length ? `Hey ${listNames(recipients)}, is` : 'Is';
+  return `${greeting} this done yet?\n“${task.title}”${extra.length ? ` (${extra.join(', ')})` : ''}`;
 }
 
 /**

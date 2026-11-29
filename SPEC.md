@@ -273,7 +273,7 @@ No framework and no build step: the app is small enough that plain ES modules lo
 ## 9c. Reminder texts (added on request)
 
 - An open task assigned to someone other than you has a **"Text Amir a reminder"** button in its edit sheet. It opens Messages with the text filled in; you tap Send. A web app can't send a text by itself, which is also the safe way: nothing goes out without you seeing it.
-- Text: "Hi Amir, have you completed this task yet? “Drop off pacemakers” (Harlem Hospital, due Tomorrow)". Several people: a group text ("Hi Amir and Jenny, …").
+- Text: "Hey Amir, is this done yet?" then, on the next line, “Drop off pacemakers” (Harlem Hospital, due Tomorrow). Several people: a group text ("Hey Amir and Jenny, is this done yet?").
 - Numbers: asked for the first time you text someone, or entered in the Team sheet. Saved only on the phone (settings store, `phones`), never in the public code. A web app can't read iPhone Contacts; if the browser offers the Contact Picker, a "Choose from Contacts" button appears.
 - Code: `src/remind.js` (pure, tested in `tests/remind.test.js`).
 

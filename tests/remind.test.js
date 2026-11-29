@@ -21,11 +21,11 @@ test('recipients are the assignees except you', () => {
   assert.deepEqual(reminderRecipients(createTask('x', now, undefined, { assignees: ['Adam'] }), 'Adam'), []);
 });
 
-test('the text asks if it is done and quotes the task, with hospital and due date', () => {
+test('the text asks if it is done ("Hey Amir, is this done yet?") and quotes the task, with hospital and due date', () => {
   const t = createTask('Drop off pacemakers', now, undefined, { assignees: ['Amir'], hospital: 'Harlem Hospital', due: '2026-11-29' });
-  assert.equal(reminderText(t, ['Amir'], now, NY), 'Hi Amir, have you completed this task yet?\n“Drop off pacemakers” (Harlem Hospital, due Tomorrow)');
+  assert.equal(reminderText(t, ['Amir'], now, NY), 'Hey Amir, is this done yet?\n“Drop off pacemakers” (Harlem Hospital, due Tomorrow)');
   const plain = createTask('Call the rep', now, undefined, { assignees: ['Amir', 'Jenny', 'Terry'] });
-  assert.equal(reminderText(plain, ['Amir', 'Jenny', 'Terry'], now, NY), 'Hi Amir, Jenny and Terry, have you completed this task yet?\n“Call the rep”');
+  assert.equal(reminderText(plain, ['Amir', 'Jenny', 'Terry'], now, NY), 'Hey Amir, Jenny and Terry, is this done yet?\n“Call the rep”');
 });
 
 test('Messages links: one person, or a group text', () => {
