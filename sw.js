@@ -8,7 +8,7 @@
 //
 // The only network requests this app ever makes are for its own files.
 
-const VERSION = '0.2.1';
+const VERSION = '0.3.0';
 const CACHE = `saydo-${VERSION}`;
 
 // Every file the app needs. A test fails if a file in src/ or icons/ is missing here.
@@ -23,6 +23,7 @@ const APP_SHELL = [
   "src/details.js",
   "src/db.js",
   "src/ui.js",
+  "src/voice.js",
   "icons/icon-180.png",
   "icons/icon-192.png",
   "icons/icon-512.png",

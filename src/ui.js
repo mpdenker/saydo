@@ -8,6 +8,7 @@ import {
 } from './model.js';
 import { formatStamp, groupCompleted, localDateKey, dueLabel, isOverdue } from './dates.js';
 import { createDetailsPicker } from './details.js';
+import { speechCtor, choosePath, startSpeech, createHealth } from './voice.js';
 import * as db from './db.js';
 
 const $ = (id) => document.getElementById(id);
@@ -108,7 +109,7 @@ function render() {
   const frag = document.createDocumentFragment();
   if (state.view === 'active') {
     if (!active.length) {
-      frag.append(emptyState('Nothing to do', 'Tap + to add a task.'));
+      frag.append(emptyState('Nothing to do', 'Tap the mic and say a task.'));
     } else {
       const ul = el('ul', 'rows');
       for (const t of active) ul.append(rowFor(t, now));
@@ -168,32 +169,44 @@ $('toast-action').addEventListener('click', async () => {
 
 // ---------- Actions ----------
 
-async function addTask(raw, details = {}) {
+/** Saves a new task and shows it in the list. Returns { task, truncated }, or null if it couldn't be saved. */
+async function saveNewTask(raw, details = {}) {
   const { title, truncated } = cleanTitle(raw);
-  if (!title) return;
+  if (!title) return null;
   const task = createTask(title, new Date(), crypto.randomUUID(), details);
   try {
     await db.putTask(task);
   } catch (err) {
     console.error(err);
     showToast('Couldn’t save that task. Try again.');
-    return;
+    return null;
   }
   state.tasks.set(task.id, task);
   state.view = 'active';
   render();
   document.querySelector(`.row[data-id="${task.id}"]`)?.classList.add('new');
+  return { task, truncated };
+}
+
+async function removeTask(id) {
+  try {
+    await db.deleteTask(id);
+    state.tasks.delete(id);
+    render();
+  } catch (err) {
+    console.error(err);
+    showToast('Couldn’t undo. Try again.');
+  }
+}
+
+function showAddedToast(task, truncated) {
   const added = task.assignee ? `Added for ${task.assignee}` : 'Added';
-  showToast(truncated ? `${added} (shortened to 500 characters)` : added, 'Undo', async () => {
-    try {
-      await db.deleteTask(task.id);
-      state.tasks.delete(task.id);
-      render();
-    } catch (err) {
-      console.error(err);
-      showToast('Couldn’t undo. Try again.');
-    }
-  });
+  showToast(truncated ? `${added} (shortened to 500 characters)` : added, 'Undo', () => removeTask(task.id));
+}
+
+async function addTask(raw, details = {}) {
+  const saved = await saveNewTask(raw, details);
+  if (saved) showAddedToast(saved.task, saved.truncated);
 }
 
 async function toggleTask(id, li) {
@@ -227,16 +240,133 @@ async function toggleTask(id, li) {
   render();
 }
 
-function openCapture() {
+// ---------- New Task sheet and voice ----------
+//
+// The New Task sheet has four modes:
+//   'type'       the + button: text box with the keyboard up
+//   'dictation'  the mic button when Web Speech can't be used: same, plus a hint to use the keyboard's 🎙
+//   'listening'  the mic button with Web Speech: live transcript, "Done talking" button
+//   'review'     after listening: the task is already saved; tap Assign / Hospital / Due, then Done (or Undo)
+
+const voiceHealth = createHealth();
+const capture = { mode: 'type', session: null, reviewId: null };
+
+const KEYBOARD_HINT = 'Tap 🎙 on the keyboard and speak, then tap Add.';
+const FAIL_HINTS = {
+  'not-allowed': 'The microphone is blocked for this app. Tap the box, then 🎙 on the keyboard.',
+  'service-not-allowed': 'Voice input is off (Siri & Dictation). Tap the box, then 🎙 on the keyboard, or type.',
+  network: 'Voice input needs internet. Tap the box, then 🎙 on the keyboard.',
+};
+const failHint = (reason) => FAIL_HINTS[reason] ?? 'Voice input isn’t responding. Tap the box, then 🎙 on the keyboard.';
+
+function setCaptureMode(mode, hint = null) {
+  capture.mode = mode;
+  $('capture').dataset.mode = mode;
+  $('capture-title').textContent = { listening: 'Listening…', review: 'Added' }[mode] ?? 'New Task';
+  $('capture-cancel').textContent = mode === 'review' ? 'Undo' : 'Cancel';
+  $('capture-add').textContent = mode === 'review' ? 'Done' : 'Add';
+  $('capture-text').readOnly = mode === 'listening';
+  $('capture-text').placeholder = mode === 'listening' ? 'Say the task…' : 'What needs doing?';
+  $('listen-row').hidden = mode !== 'listening';
+  $('capture-hint').hidden = !hint;
+  $('capture-hint').textContent = hint ?? '';
+  $('capture-add').disabled = !cleanTitle($('capture-text').value).title;
+}
+
+function openCapture(mode = 'type', hint = null) {
   const dlg = $('capture');
   const text = $('capture-text');
+  capture.session?.abort(); // never two recordings at once
+  capture.reviewId = null;
   text.value = '';
-  $('capture-add').disabled = true;
   capturePicker.set({});
+  setCaptureMode(mode, hint);
+  dlg.returnValue = '';
   dlg.showModal();
   dlg.scrollTop = 0;
-  text.focus(); // inside the tap handler, so iOS raises the keyboard
+  if (mode !== 'listening') text.focus(); // inside the tap handler, so iOS raises the keyboard
 }
+
+// The mic button. Everything up to rec.start() runs inside this tap, which iOS requires.
+function onMic() {
+  const Ctor = speechCtor();
+  const path = choosePath({
+    hasSpeech: !!Ctor,
+    online: navigator.onLine,
+    unhealthy: voiceHealth.unhealthy,
+    badLaunches: voiceHealth.badLaunches(),
+  });
+  if (path === 'dictation') {
+    openCapture('dictation', KEYBOARD_HINT);
+    return;
+  }
+  openCapture('listening', 'Say the task. It saves when you pause.');
+  capture.session = startSpeech({
+    Ctor,
+    lang: navigator.language || 'en-US',
+    onText: (text) => {
+      $('capture-text').value = text;
+      $('capture-add').disabled = !cleanTitle(text).title;
+    },
+    onEnd: onListenEnd,
+  });
+}
+
+async function onListenEnd(result) {
+  capture.session = null;
+  if (result.outcome === 'cancelled' || !$('capture').open) return;
+  if (result.outcome === 'fail') {
+    console.warn('Web Speech failed:', result.reason);
+    voiceHealth.markUnhealthy(); // keyboard dictation for the rest of this launch
+    setCaptureMode('dictation', failHint(result.reason));
+    return;
+  }
+  if (result.outcome === 'empty') {
+    $('capture').close('dismiss');
+    showToast('Didn’t catch that. Tap the mic to try again.');
+    return;
+  }
+  voiceHealth.markHealthy();
+  // Save right away (with any buttons tapped while talking), then let the user assign it.
+  const saved = await saveNewTask(result.text, capturePicker.get());
+  if (!saved || !$('capture').open) return;
+  capture.reviewId = saved.task.id;
+  capture.truncated = saved.truncated;
+  $('capture-text').value = saved.task.title;
+  setCaptureMode('review', 'Saved. Tap who it’s for, the hospital and due date, then Done.');
+}
+
+// Done in review mode: apply any changes to the saved task.
+async function finishReview(text, details) {
+  const id = capture.reviewId;
+  capture.reviewId = null;
+  await saveEdit(id, text, details);
+  const task = state.tasks.get(id);
+  if (task) showAddedToast(task, capture.truncated);
+}
+
+$('mic-btn').addEventListener('click', onMic);
+$('stop-btn').addEventListener('click', () => capture.session?.stop());
+
+// Leaving the sheet without Add/Done. Called right when it happens, never from the dialog's
+// 'close' event: that event arrives later, possibly after the mic was tapped again.
+//   'cancel'  the Cancel button (Undo in review): discard, and delete a task saved by voice
+//   'dismiss' tapping outside or Escape: discard while listening; in review, keep the task as it is
+function leaveCapture(kind) {
+  capture.session?.abort();
+  const id = capture.reviewId;
+  if (!id) return;
+  if (kind === 'cancel') {
+    capture.reviewId = null;
+    removeTask(id);
+    showToast('Removed');
+  } else {
+    finishReview($('capture-text').value, capturePicker.get());
+  }
+}
+$('capture-form').addEventListener('submit', (e) => {
+  if (e.submitter === $('capture-cancel')) leaveCapture('cancel');
+});
 
 function openEdit(id) {
   const task = state.tasks.get(id);
@@ -289,11 +419,11 @@ $('list').addEventListener('click', (e) => {
   else if (e.target.closest('.body')) openEdit(row.dataset.id);
 });
 
-$('add-btn').addEventListener('click', openCapture);
+$('add-btn').addEventListener('click', () => openCapture('type'));
 
 // Sheets: Return closes the keyboard (so Assign / Hospital / Due come into view);
-// tapping the dimmed backdrop cancels.
-function wireSheet(dialog, textarea, submitBtn, onSubmit) {
+// tapping the dimmed backdrop closes without saving (except in review, where the task is already saved).
+function wireSheet(dialog, textarea, submitBtn, onSubmit, onDismiss = () => {}) {
   textarea.addEventListener('input', () => {
     submitBtn.disabled = !cleanTitle(textarea.value).title;
   });
@@ -304,8 +434,12 @@ function wireSheet(dialog, textarea, submitBtn, onSubmit) {
     }
   });
   dialog.addEventListener('click', (e) => {
-    if (e.target === dialog) dialog.close('cancel');
+    if (e.target === dialog) {
+      onDismiss();
+      dialog.close('dismiss');
+    }
   });
+  dialog.addEventListener('cancel', onDismiss); // Escape key
   // Read the text synchronously on submit. (The dialog's 'close' event fires later, by which
   // time a fast second tap on + may already have reopened and cleared the sheet.)
   dialog.querySelector('form').addEventListener('submit', (e) => {
@@ -324,7 +458,15 @@ const capturePicker = createDetailsPicker($('capture-details'), pickerSource);
 const editPicker = createDetailsPicker($('edit-details'), pickerSource);
 
 // Details are read at the moment Add/Save is tapped, together with the text.
-wireSheet($('capture'), $('capture-text'), $('capture-add'), (text) => addTask(text, capturePicker.get()));
+wireSheet($('capture'), $('capture-text'), $('capture-add'), (text) => {
+  const details = capturePicker.get();
+  if (capture.mode === 'review') return finishReview(text, details);
+  if (capture.mode === 'listening') { // Add tapped while talking: keep what's there
+    capture.session?.abort();
+    voiceHealth.markHealthy();
+  }
+  addTask(text, details);
+}, () => leaveCapture('dismiss'));
 wireSheet($('edit'), $('edit-text'), $('edit-save'), (text) => saveEdit(state.editingId, text, editPicker.get()));
 
 function openTeam() {

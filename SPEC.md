@@ -142,7 +142,8 @@ Feature detection alone isn't enough: WebKit has shipped the constructor in cont
 3. The capture sheet shows the live transcript as it arrives.
 4. **Stop** on: tap the mic again, **2 s with no new result**, or a 60 s hard cap.
 5. On stop, take the final transcript (or the last interim one if `stop()` never produced a final). If it's non-empty → save the task right away and show "Added · Undo" for 5 s. If it's empty → "Didn't catch that" and nothing is saved.
-6. After saving, the sheet stays open on the new task with Assign to / Hospital / Due, so assigning is one more tap; Done closes it. Any button tapped there is saved to that task. The title can be fixed in the same sheet.
+6. After saving, the sheet switches to **Added**: the task is already saved, and Assign to / Hospital / Due are right there (you can also tap them while still talking). **Done** saves what you tapped and shows "Added for Alex · Undo" for 5 s. **Undo** deletes the task. Tapping outside keeps it with what you tapped. The title can be fixed in the same sheet.
+7. **Add** while still listening saves what's there immediately. **Cancel** (or tapping outside) while listening discards it.
 
 ### 4.3 Dictation path (fallback, likely the everyday path)
 

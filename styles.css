@@ -171,8 +171,9 @@ main {
 .bottom {
   position: fixed;
   left: 0; right: 0; bottom: 0;
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;   /* mic in the middle, + to its right */
+  align-items: center;
   padding: 12px 0 calc(env(safe-area-inset-bottom) + 18px);
   pointer-events: none;
 }
@@ -190,6 +191,45 @@ main {
   transition: transform .1s;
 }
 .fab:active { transform: scale(0.93); }
+#mic-btn { grid-column: 2; }
+.fab.small {
+  grid-column: 3;
+  justify-self: start;
+  margin-left: 22px;
+  width: 52px;
+  height: 52px;
+  background: var(--card);
+  color: var(--accent);
+  box-shadow: 0 3px 12px rgb(0 0 0 / 0.18);
+}
+
+/* Listening */
+.listen-row { display: flex; justify-content: center; margin: 14px 14px 0; }
+.listen-row[hidden] { display: none; }
+.stop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 25px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+}
+.pulse {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff3b30;
+  box-shadow: 0 0 0 0 rgb(255 59 48 / 0.6);
+  animation: pulse 1.2s ease-out infinite;
+}
+@keyframes pulse { to { box-shadow: 0 0 0 10px rgb(255 59 48 / 0); } }
+dialog[data-mode="listening"] textarea { color: var(--text2); }
+dialog[data-mode="review"] .sheet-bar .link:first-child { color: #ff3b30; }
 
 /* ---------- Sheets ----------
    Anchored to the top: on iPhone the keyboard covers the bottom half of the screen. */

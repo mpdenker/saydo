@@ -30,8 +30,11 @@
   <main id="list" role="tabpanel" aria-labelledby="tab-active"></main>
 
   <footer class="bottom">
-    <button type="button" id="add-btn" class="fab" aria-label="Add a task">
-      <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>
+    <button type="button" id="mic-btn" class="fab" aria-label="Add a task by voice">
+      <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+    </button>
+    <button type="button" id="add-btn" class="fab small" aria-label="Type a task">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>
     </button>
   </footer>
 
@@ -39,13 +42,16 @@
   <dialog id="capture" class="sheet" aria-labelledby="capture-title">
     <form method="dialog" id="capture-form">
       <div class="sheet-bar">
-        <button type="submit" value="cancel" class="link" formnovalidate>Cancel</button>
+        <button type="submit" value="cancel" id="capture-cancel" class="link" formnovalidate>Cancel</button>
         <h2 id="capture-title">New Task</h2>
         <button type="submit" value="add" id="capture-add" class="link strong" disabled>Add</button>
       </div>
       <p id="capture-hint" class="hint" hidden></p>
       <textarea id="capture-text" rows="3" placeholder="What needs doing?" enterkeyhint="done"
                 autocapitalize="sentences" autocomplete="off" aria-label="Task"></textarea>
+      <div class="listen-row" id="listen-row" hidden>
+        <button type="button" id="stop-btn" class="stop-btn"><span class="pulse" aria-hidden="true"></span>Done talking</button>
+      </div>
       <div class="details" id="capture-details"></div>
     </form>
   </dialog>

@@ -13,10 +13,10 @@ It's a plain HTML/CSS/JavaScript web app with no framework, no build step, no ru
 | 1 | Task model, IndexedDB, Tasks + Completed lists, typed add, check-off, tests | ✅ done |
 | 2 | Manifest, icons, service worker (offline), GitHub Pages | ✅ done · installed on iPhone |
 | + | Assign to, hospital, due date | ✅ done |
-| 3 | Voice add (Web Speech + keyboard-dictation fallback) | not started |
+| 3 | Voice add (Web Speech + keyboard-dictation fallback) | ✅ built · phone test pending |
 | 4 | Export/import, delete with undo, settings, polish | not started |
 
-Right now you add tasks with the **+** button and type (or use the keyboard's dictation mic). Under the text you can tap who it's assigned to, type or tap a hospital, and tap a due date (Tomorrow, 1 week, 2 weeks, 1 month, or Custom). The first time, tap **Add your team** and enter the names separated by commas; they're saved only on your phone. The design is in [SPEC.md](SPEC.md) and progress is tracked in [CHECKLIST.md](CHECKLIST.md).
+Tap the **mic** and say the task. It saves when you pause (or tap **Done talking**), then you tap who it's for, the hospital and the due date, and **Done**. If voice input doesn't work on your phone (no internet, mic blocked, Siri & Dictation off, or the iOS 27 bug), the mic opens a text box instead and you tap 🎙 on the keyboard; the app notices this by itself. The small **+** is for typing. Under the text you can tap who it's assigned to, type or tap a hospital, and tap a due date (Tomorrow, 1 week, 2 weeks, 1 month, or Custom). The first time, tap **Add your team** and enter the names separated by commas; they're saved only on your phone. The design is in [SPEC.md](SPEC.md) and progress is tracked in [CHECKLIST.md](CHECKLIST.md).
 
 ## Install on your iPhone
 
@@ -47,6 +47,7 @@ npm test
 
 This uses Node's built-in test runner (Node 18 or newer) with no packages to install. The suite runs three times: in your time zone, `Asia/Tokyo` and `America/Los_Angeles`. It covers:
 - `tests/model.test.js`: createdAt never changes; completedAt is set and cleared correctly; ordering; validation.
+- `tests/voice.test.js`: which voice path is chosen, and a speech session's timing (2 s pause stops it, 4 s "deaf" check, 60 s cap, errors, Undo), using a fake recognizer and mock timers.
 - `tests/details.test.js`: assignee, hospital and due date: cleaning, validation, old tasks without them, team parsing, due labels, overdue, quick picks.
 - `tests/dates.test.js`: Today/Yesterday grouping across midnight, time zones, DST days and year boundaries.
 - `tests/pwa.test.js`: every app file is in the service worker's cache list, versions match, and the app name is consistent.
@@ -75,6 +76,7 @@ src/config.js              name + version
 src/model.js               task rules (pure, tested)
 src/dates.js               date labels, grouping, due dates (pure, tested)
 src/details.js             Assign to / Hospital / Due buttons
+src/voice.js               voice path choice + Web Speech session (pure, tested)
 src/db.js                  IndexedDB wrapper
 src/ui.js                  rendering + events, service worker registration
 sw.js                      offline cache

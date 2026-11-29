@@ -2,6 +2,6 @@
 // (manifest.webmanifest and the icons are generated/kept in sync with this in step 2.)
 export const APP = Object.freeze({
   name: 'Saydo',
-  version: '0.2.1',
+  version: '0.3.0',
   dbName: 'saydo',
 });
