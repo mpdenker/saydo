@@ -41,8 +41,19 @@ test('assignee: the many ways of saying who does it', () => {
   assert.deepEqual(who('I need to drop off pacemakers'), [null, 'Drop off pacemakers']);
 });
 
-test('a name mentioned anywhere selects the button but stays in the title', () => {
-  assert.deepEqual([one(p('Call Amir about the order')), p('Call Amir about the order').title], ['Amir', 'Call Amir about the order']);
+test('a name only mentioned does not assign the task; it stays in the title', () => {
+  assert.deepEqual(p('Call Amir about the order'), row('Call Amir about the order'));
+});
+
+test('nobody named: the fallback assignee (Adam, when speaking)', () => {
+  const me = { fallbackAssignee: APP.me };
+  assert.equal(APP.me, 'Adam');
+  assert.deepEqual(p('Drop off pacemakers tomorrow at Harlem Hospital', me),
+    row('Drop off pacemakers', ['Adam'], 'Harlem Hospital', '2026-11-29'));
+  assert.deepEqual(p('Call Amir about the order', me), row('Call Amir about the order', ['Adam']));
+  assert.deepEqual(p('I want Amir to drop off pacemakers', me), row('Drop off pacemakers', ['Amir'])); // named: not Adam
+  assert.deepEqual(p('I want Amir and Jenny to call the rep', me), row('Call the rep', ['Amir', 'Jenny']));
+  assert.deepEqual(p('Drop off pacemakers').assignees, []); // no fallback given: nobody
 });
 
 test('assignee: only when the sentence hands the task to them', () => {
@@ -155,7 +166,7 @@ test('several people at once', () => {
   assert.deepEqual(p('Lindsay and Ameer, call the rep'), row('Call the rep', ['Lynsey', 'Amir']));
   assert.deepEqual(p('Drop off pacemakers, Amir and Jenny'), row('Drop off pacemakers', ['Amir', 'Jenny']));
   assert.deepEqual(p('Ask Terry & Adam to send the quote'), row('Send the quote', ['Terry', 'Adam']));
-  // mentioned in passing: all selected, names stay in the title
-  assert.deepEqual(p('Call Amir about the order Jenny placed'), row('Call Amir about the order Jenny placed', ['Amir', 'Jenny']));
-  assert.deepEqual(p('Call Amir and Jenny about the order'), row('Call Amir and Jenny about the order', ['Amir', 'Jenny']));
+  // only mentioned: nobody assigned, names stay in the title
+  assert.deepEqual(p('Call Amir about the order Jenny placed'), row('Call Amir about the order Jenny placed'));
+  assert.deepEqual(p('Call Amir and Jenny about the order'), row('Call Amir and Jenny about the order'));
 });

@@ -246,15 +246,9 @@ function findAssignee(text, team, groups = new Map()) {
       if (m[0].length === 0) g.lastIndex++;
     }
   }
-  // Last resort: names mentioned somewhere ("Call Amir about the order"). Select their
-  // buttons, but leave the names in the title, where they're part of what the task means.
-  const mentioned = [];
-  for (const m of text.matchAll(new RegExp(WORD, 'gu'))) {
-    for (const name of groups.get(m[0])?.names ?? [matchName(m[0], team)].filter(Boolean)) {
-      if (!mentioned.includes(name)) mentioned.push(name);
-    }
-  }
-  return mentioned.length ? { names: mentioned, index: 0, length: 0 } : null;
+  // A name only mentioned ("Call Amir about the order") doesn't hand the task to them:
+  // it's your task, and the name stays in the title.
+  return null;
 }
 
 // ---------- Title ----------
@@ -279,9 +273,9 @@ function tidy(text) {
  * @returns {{ title: string, assignees: string[], hospital: string|null, due: string|null }}
  *          title is '' only when the input is empty.
  */
-export function parseTask(raw, { team = [], hospitals = [], now = new Date(), timeZone = deviceTimeZone() } = {}) {
+export function parseTask(raw, { team = [], hospitals = [], now = new Date(), timeZone = deviceTimeZone(), fallbackAssignee = null } = {}) {
   const original = cleanTitle(raw).title;
-  if (!original) return { title: '', assignees: [], hospital: null, due: null };
+  if (!original) return { title: '', assignees: fallbackAssignee ? [fallbackAssignee] : [], hospital: null, due: null };
   let text = original;
 
   const due = findDue(text, localDateKey(now, timeZone));
@@ -299,7 +293,8 @@ export function parseTask(raw, { team = [], hospitals = [], now = new Date(), ti
   title = title.charAt(0).toUpperCase() + title.slice(1);
   return {
     title: cleanTitle(title).title,
-    assignees: assignee?.names ?? [],
+    // Nobody named: the fallback (you, when speaking a task), or nobody.
+    assignees: assignee?.names ?? (fallbackAssignee ? [fallbackAssignee] : []),
     hospital: hospital?.name ?? null,
     due: due?.key ?? null,
   };

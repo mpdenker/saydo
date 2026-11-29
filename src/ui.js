@@ -340,7 +340,14 @@ function openCapture(mode = 'type', hint = null) {
 }
 
 // What the task's words say about who / where / when.
-const parseFor = (text) => parseTask(text, { team: state.team, hospitals: recentHospitals([...state.tasks.values()]) });
+// Tasks from the mic (live voice or keyboard dictation) default to you when nobody is named:
+// you wouldn't say your own name. Typed tasks (+) start with nobody.
+const fromMic = () => capture.mode === 'listening' || capture.mode === 'dictation';
+const parseFor = (text) => parseTask(text, {
+  team: state.team,
+  hospitals: recentHospitals([...state.tasks.values()]),
+  fallbackAssignee: fromMic() ? APP.me : null,
+});
 
 // Misses this launch. One miss can be a fluke (a slow permission prompt, a pause before talking);
 // the second of the same kind turns live voice off until the app is reopened.
@@ -361,9 +368,11 @@ function onMic() {
   });
   if (path === 'dictation') {
     openCapture('dictation', keyboardHint(why));
+    capturePicker.autofill(parseFor('')); // Adam selected until a name is said
     return;
   }
   openCapture('listening', 'Starting the microphone…');
+  capturePicker.autofill(parseFor('')); // Adam selected until a name is said
   capture.session = startSpeech({
     Ctor,
     lang: navigator.language || 'en-US',
