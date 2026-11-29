@@ -81,6 +81,10 @@
         <dt>Added</dt><dd id="edit-created"></dd>
         <dt id="edit-done-label">Done</dt><dd id="edit-done"></dd>
       </dl>
+      <button type="button" id="edit-remind" class="action-btn" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        <span id="edit-remind-label">Send Reminder</span>
+      </button>
       <button type="button" id="edit-delete" class="danger-btn">Delete Task</button>
     </form>
   </dialog>
@@ -96,6 +100,24 @@
       <p class="hint">Who you assign tasks to, separated by commas. Saved only on this device.</p>
       <textarea id="team-text" rows="4" placeholder="Alex, Sam, Jordan" autocapitalize="words"
                 autocomplete="off" aria-label="Team names"></textarea>
+      <section class="field">
+        <h3>Mobile numbers, for reminder texts</h3>
+        <div id="team-phones" class="phones"></div>
+      </section>
+    </form>
+  </dialog>
+
+  <!-- One phone number, asked for the first time you text someone -->
+  <dialog id="phone" class="sheet" aria-labelledby="phone-title">
+    <form method="dialog" id="phone-form">
+      <div class="sheet-bar">
+        <button type="submit" value="cancel" class="link" formnovalidate>Cancel</button>
+        <h2 id="phone-title">Mobile Number</h2>
+        <button type="submit" value="save" id="phone-save" class="link strong" disabled>Next</button>
+      </div>
+      <p class="hint" id="phone-hint"></p>
+      <input type="tel" id="phone-input" class="field-input phone-input" inputmode="tel" autocomplete="off" placeholder="(212) 555-0123" aria-label="Mobile number">
+      <button type="button" id="phone-contacts" class="action-btn" hidden>Choose from Contacts</button>
     </form>
   </dialog>
 

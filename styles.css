@@ -221,6 +221,26 @@ main {
   transition: opacity 0s .22s;    /* ...and stays visible while the row slides back */
 }
 .row.swiped .row-delete { opacity: 1; transition: none; }
+.action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: calc(100% - 28px);
+  min-height: 44px;
+  margin: 18px 14px 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+}
+.action-btn[hidden] { display: none; }
+#phone-contacts { background: var(--seg-bg); color: var(--accent); }
+.phone-input { width: calc(100% - 28px); margin: 12px 14px 0; }
+.phones { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; }
+.phones label { font-weight: 600; }
 .danger-btn {
   display: block;
   width: calc(100% - 28px);

@@ -98,18 +98,24 @@ export function addMonths(key, n) {
 
 /**
  * Quick picks for the due-date buttons, counted from today's local date:
- * Tomorrow, 1 week, 2 weeks, 1 month. Returns [{ key, label, date }], where
+ * Today, Tomorrow, 1 week, 2 weeks, 1 month. Returns [{ key, label, date }], where
  * date is the actual day shown under the label ("Sat, Dec 5").
  */
 export function dueChoices(now = new Date(), timeZone = deviceTimeZone(), locale = 'en-US') {
   const today = localDateKey(now, timeZone);
   const picks = [
+    ['Today', today],
     ['Tomorrow', addDays(today, 1)],
     ['1 week', addDays(today, 7)],
     ['2 weeks', addDays(today, 14)],
     ['1 month', addMonths(today, 1)],
   ];
-  return picks.map(([label, key]) => ({ key, label, date: dayLabel(key, now, timeZone, locale) }));
+  const short = (key) => {
+    const opts = { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' };
+    if (key.slice(0, 4) !== today.slice(0, 4)) opts.year = 'numeric';
+    return fmt(locale, opts).format(new Date(dayNumber(key) * DAY_MS));
+  };
+  return picks.map(([label, key]) => ({ key, label, date: short(key) }));
 }
 
 // ---------- Completed, by month ----------

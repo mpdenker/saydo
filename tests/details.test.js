@@ -109,9 +109,10 @@ test('isOverdue: only days before today', () => {
   assert.equal(isOverdue('2026-11-29', now, NY), false);
 });
 
-test('dueChoices: Tomorrow, 1 week, 2 weeks, 1 month, counted from the local date', () => {
+test('dueChoices: Today, Tomorrow, 1 week, 2 weeks, 1 month, counted from the local date', () => {
   const pick = (iso) => dueChoices(new Date(iso), NY).map((c) => `${c.label}=${c.key}=${c.date}`);
   assert.deepEqual(pick('2026-11-28T15:00:00Z'), [
+    'Today=2026-11-28=Sat, Nov 28',
     'Tomorrow=2026-11-29=Sun, Nov 29',
     '1 week=2026-12-05=Sat, Dec 5',
     '2 weeks=2026-12-12=Sat, Dec 12',
@@ -119,6 +120,7 @@ test('dueChoices: Tomorrow, 1 week, 2 weeks, 1 month, counted from the local dat
   ]);
   // 11 PM Dec 31 in New York (already Jan 1 in UTC) still counts from Dec 31.
   assert.deepEqual(pick('2027-01-01T04:00:00Z'), [
+    'Today=2026-12-31=Thu, Dec 31',
     'Tomorrow=2027-01-01=Fri, Jan 1, 2027',
     '1 week=2027-01-07=Thu, Jan 7, 2027',
     '2 weeks=2027-01-14=Thu, Jan 14, 2027',

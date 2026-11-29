@@ -11,6 +11,7 @@ import { createDetailsPicker } from './details.js';
 import { speechCtor, choosePath, startSpeech, createHealth, MAX_BAD_LAUNCHES } from './voice.js';
 import { parseTask } from './parse.js';
 import { searchCompleted, searchWords } from './search.js';
+import { normalizePhone, reminderRecipients, reminderText, smsLink } from './remind.js';
 import * as db from './db.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,6 +27,7 @@ const state = {
   team: [],           // names, saved only on this device (settings store)
   months: new Map(),  // Completed tab: month key -> open (true) / closed (false), as you left it
   query: '',          // Completed tab: what's typed in the search box
+  phones: {},         // name -> mobile number, saved only on this device (settings store)
 };
 
 // ---------- Rendering ----------
@@ -193,7 +195,7 @@ function updateBadgeButton() {
 
 $('badge-btn').addEventListener('click', async () => {
   if (Notification.permission === 'denied') {
-    showToast('Notifications are off for Saydo. Turn them on in Settings → Notifications → Saydo.', null, null, 8000);
+    showToast(`Notifications are off for ${APP.name}. Turn them on in Settings → Notifications → ${APP.name}.`, null, null, 8000);
     return;
   }
   const result = await Notification.requestPermission(); // must come from a tap
@@ -363,6 +365,7 @@ function openCapture(mode = 'type', hint = null) {
   capture.reviewId = null;
   text.value = '';
   capturePicker.reset();
+  capturePicker.autofill({ assignees: [APP.me] }); // Adam preselected on every new task
   setCaptureMode(mode, hint);
   dlg.returnValue = '';
   dlg.showModal();
@@ -371,13 +374,11 @@ function openCapture(mode = 'type', hint = null) {
 }
 
 // What the task's words say about who / where / when.
-// Tasks from the mic (live voice or keyboard dictation) default to you when nobody is named:
-// you wouldn't say your own name. Typed tasks (+) start with nobody.
-const fromMic = () => capture.mode === 'listening' || capture.mode === 'dictation';
+// Every new task starts assigned to you (Adam); naming someone ("I want Amir to…") switches it.
 const parseFor = (text) => parseTask(text, {
   team: state.team,
   hospitals: recentHospitals([...state.tasks.values()]),
-  fallbackAssignee: fromMic() ? APP.me : null,
+  fallbackAssignee: APP.me,
 });
 
 // Misses this launch. One miss can be a fluke (a slow permission prompt, a pause before talking);
@@ -399,11 +400,9 @@ function onMic() {
   });
   if (path === 'dictation') {
     openCapture('dictation', keyboardHint(why));
-    capturePicker.autofill(parseFor('')); // Adam selected until a name is said
     return;
   }
   openCapture('listening', 'Starting the microphone…');
-  capturePicker.autofill(parseFor('')); // Adam selected until a name is said
   capture.session = startSpeech({
     Ctor,
     lang: navigator.language || 'en-US',
@@ -509,6 +508,7 @@ function openEdit(id) {
   $('edit-delete').hidden = !!task.completedAt; // completed tasks can't be deleted
   $('edit-save').disabled = false;
   editPicker.set(task);
+  updateRemindButton(task); // after the picker holds this task's people
   $('edit').showModal();
   $('edit').scrollTop = 0;
 }
@@ -575,6 +575,75 @@ async function deleteActiveTask(id, li) {
     }
   });
 }
+
+// ---------- Reminder texts ----------
+// "Send Reminder" in an open task opens Messages with a text to whoever it's assigned to
+// (not you), asking if it's done and quoting the task. You tap Send in Messages.
+// Each person's number is asked for once and saved only on this phone.
+
+function updateRemindButton(task) {
+  const to = reminderRecipients({ assignees: editPicker.get().assignees }, APP.me);
+  $('edit-remind').hidden = !!task?.completedAt || !to.length;
+  $('edit-remind-label').textContent = `Text ${listNames(to)} a reminder`;
+}
+$('edit-details').addEventListener('click', () => {
+  // Assignees may have just changed in the sheet: update who the button would text.
+  queueMicrotask(() => updateRemindButton(state.tasks.get(state.editingId)));
+});
+
+function sendReminder() {
+  const task = state.tasks.get(state.editingId);
+  if (!task) return;
+  // Use what's in the sheet now (title and people), even if not saved yet.
+  const shown = { ...task, title: cleanTitle($('edit-text').value).title || task.title, ...editPicker.get() };
+  const to = reminderRecipients(shown, APP.me);
+  const missing = to.find((name) => !state.phones[name]);
+  if (missing) {
+    askPhone(missing, sendReminder); // then come back here
+    return;
+  }
+  // Open Messages via a link tap (what iOS expects for sms: links from a home-screen app).
+  const link = document.createElement('a');
+  link.href = smsLink(to.map((n) => state.phones[n]), reminderText(shown, to));
+  link.click();
+}
+$('edit-remind').addEventListener('click', sendReminder);
+
+let afterPhone = null;
+function askPhone(name, then) {
+  afterPhone = then;
+  $('phone-title').textContent = `${name}’s Number`;
+  $('phone-hint').textContent = `To text ${name}, enter their mobile number once. It’s saved only on this phone.`;
+  $('phone-input').value = '';
+  $('phone-input').dataset.name = name;
+  $('phone-save').disabled = true;
+  $('phone-contacts').hidden = !('contacts' in navigator && 'select' in navigator.contacts);
+  $('phone').showModal();
+  $('phone-input').focus();
+}
+$('phone-input').addEventListener('input', () => {
+  $('phone-save').disabled = !normalizePhone($('phone-input').value);
+});
+$('phone-contacts').addEventListener('click', async () => {
+  try {
+    const [picked] = await navigator.contacts.select(['tel'], { multiple: false });
+    const tel = picked?.tel?.[0];
+    if (tel) { $('phone-input').value = tel; $('phone-input').dispatchEvent(new Event('input')); }
+  } catch (err) {
+    console.warn('Contact picker:', err);
+  }
+});
+$('phone').addEventListener('click', (e) => { if (e.target === $('phone')) $('phone').close('cancel'); });
+$('phone-form').addEventListener('submit', (e) => {
+  if (e.submitter !== $('phone-save')) { afterPhone = null; return; }
+  const number = normalizePhone($('phone-input').value);
+  if (!number) { e.preventDefault(); return; }
+  state.phones = { ...state.phones, [$('phone-input').dataset.name]: number };
+  db.putSetting('phones', state.phones).catch((err) => console.error(err));
+  const then = afterPhone;
+  afterPhone = null;
+  then?.(); // still inside the tap on Next, so iOS lets it open Messages
+});
 
 $('edit-delete').addEventListener('click', () => {
   const id = state.editingId;
@@ -750,8 +819,25 @@ $('capture-text').addEventListener('input', () => {
 });
 wireSheet($('edit'), $('edit-text'), $('edit-save'), (text) => saveEdit(state.editingId, text, editPicker.get()));
 
+function renderPhoneFields() {
+  const box = $('team-phones');
+  box.replaceChildren();
+  for (const name of parseTeam($('team-text').value)) {
+    if (name.toLowerCase() === APP.me.toLowerCase()) continue; // no need to text yourself
+    const id = `phone-${name.replace(/\W/g, '_')}`;
+    const label = el('label', null, name);
+    label.htmlFor = id;
+    const input = el('input', 'field-input');
+    Object.assign(input, { id, type: 'tel', inputMode: 'tel', autocomplete: 'off', placeholder: 'Mobile number', value: state.phones[name] ?? '' });
+    input.dataset.name = name;
+    box.append(label, input);
+  }
+}
+$('team-text').addEventListener('change', renderPhoneFields);
+
 function openTeam() {
   $('team-text').value = state.team.join(', ');
+  renderPhoneFields();
   $('team').showModal();
   $('team-text').focus();
 }
@@ -760,8 +846,16 @@ $('team').addEventListener('click', (e) => { if (e.target === $('team')) $('team
 $('team-form').addEventListener('submit', async (e) => {
   if (e.submitter !== $('team-save')) return;
   const team = parseTeam($('team-text').value);
+  const phones = { ...state.phones };
+  for (const input of $('team-phones').querySelectorAll('input')) {
+    const number = normalizePhone(input.value);
+    if (number) phones[input.dataset.name] = number;
+    else delete phones[input.dataset.name];
+  }
   try {
     await db.putSetting('team', team);
+    await db.putSetting('phones', phones);
+    state.phones = phones;
   } catch (err) {
     console.error(err);
     showToast('Couldn’t save the team. Try again.');
@@ -841,6 +935,7 @@ async function start() {
     }
     // The team saved on this device, or the default list in config.js if it was never edited.
     state.team = parseTeam((await db.getSetting('team', null) ?? APP.team).join(','));
+    state.phones = (await db.getSetting('phones', null)) ?? {};
   } catch (err) {
     console.error(err);
     showToast('Couldn’t open storage on this device.', null, null, 10_000);

@@ -51,7 +51,7 @@ One page, no router. A segmented control at the top switches between the two lis
 |---|---|
 | **Tasks** (default) | Active tasks, newest first. Each row: circle, title, "Added Tue, Nov 24, 3:41 PM". Big mic button at bottom center; a small keyboard button next to it for typing. |
 | **Completed** | One dropdown per month ("November 2026 · 12"), newest first; inside, done tasks under date headers ("Today", "Yesterday", "Mon, Nov 23"), newest first. Row: filled check, title (dimmed), "Added … · Done …". |
-| **Capture sheet** | Slides up from the mic button. Shows the live transcript (Web Speech) or a large text field (dictation/typing), plus Cancel and Add. Below the text: **Assign to** (one button per team member), **Hospital** (text field plus buttons for hospitals used before) and **Due** (Tomorrow, 1 week, 2 weeks, 1 month, each showing its actual date, or Custom for any date; a month from Jan 31 is the last day of February). All three are optional; tap a button again to clear it. |
+| **Capture sheet** | Slides up from the mic button. Shows the live transcript (Web Speech) or a large text field (dictation/typing), plus Cancel and Add. Below the text: **Assign to** (one button per team member), **Hospital** (text field plus buttons for hospitals used before) and **Due** (Today, Tomorrow, 1 week, 2 weeks, 1 month, each showing its actual date, or Custom for any date; a month from Jan 31 is the last day of February). All three are optional; tap a button again to clear it. |
 | **Edit sheet** | Tap a task: edit its title, assignees, hospital and due date. Shows the timestamps read-only. Has a Delete button. |
 | **Team sheet** | Opened from "Edit team". The names, separated by commas. The default list is `APP.team` in `src/config.js` (approved to be in the public code); an edited list is saved on the phone and wins over the default. |
 | **Settings sheet** (gear icon) | Export, Import, voice mode (Auto / Web Speech / Keyboard dictation), storage status ("Persistent ✓" or "Best-effort"), app version. |
@@ -175,7 +175,7 @@ Your words are read for who, where and when, and those parts are taken out of th
 | "Call Amir about the order" | Call Amir about the order | none | none | none |
 
 - **Who:** "I want / we need Amir to …", "ask / tell / get / have Amir (to) …", "Amir, …" or "Amir needs to / should / will …", "for Amir", "assign to Amir", or ", Terry" at the end. Those words are taken out of the title. A name only mentioned ("Call Amir about the order") doesn't assign the task; it stays in the title.
-- **Nobody named, from the mic:** the task is assigned to you, Adam (`APP.me` in `src/config.js`), since you wouldn't say your own name. Adam's button is lit as soon as the mic opens and switches if you name someone. Tasks typed with + start with nobody. Names are compared by sound, so the spellings speech picks still match ("Lindsay", "Lindsy", "Lynzie" for Lynsey; "Ameer", "Emir" for Amir; "Keagan" for Keegan; "Teri" for Terry; "Jennie" for Jenny). When two people are equally close, nobody is picked rather than guessing. A test runs every team member through 12 ways of saying a task and 4–8 spellings each (396 sentences).
+- **Nobody named:** every new task (mic or +) starts assigned to you, Adam (`APP.me` in `src/config.js`); naming someone switches it. Names are compared by sound, so the spellings speech picks still match ("Lindsay", "Lindsy", "Lynzie" for Lynsey; "Ameer", "Emir" for Amir; "Keagan" for Keegan; "Teri" for Terry; "Jennie" for Jenny). When two people are equally close, nobody is picked rather than guessing. A test runs every team member through 12 ways of saying a task and 4–8 spellings each (396 sentences).
 - **Title:** only the task. Lead-ins like "I want to", "I need to", "remember to", "make sure to" are dropped, and so is a final period. While you talk, the box already shows just the task; who, where and when go to the buttons.
 - **Where:** a hospital used before (full name, or its first word after at/to/from: "at Mercy"), or capitalized words ending in Hospital, Medical Center, General, Memorial, Health, Clinic and similar.
 - **When:** today, tomorrow, day after tomorrow, end of the week/month, next week/month, in N days/weeks/months, weekdays ("Friday" is the coming one, "next Friday" the one after), "December 15th", "the 3rd of January", "12/9". This replaces "no due-date parsing in v1" from the brief, at your request.
@@ -270,10 +270,17 @@ No framework and no build step: the app is small enough that plain ES modules lo
 
 ---
 
+## 9c. Reminder texts (added on request)
+
+- An open task assigned to someone other than you has a **"Text Amir a reminder"** button in its edit sheet. It opens Messages with the text filled in; you tap Send. A web app can't send a text by itself, which is also the safe way: nothing goes out without you seeing it.
+- Text: "Hi Amir, have you completed this task yet? “Drop off pacemakers” (Harlem Hospital, due Tomorrow)". Several people: a group text ("Hi Amir and Jenny, …").
+- Numbers: asked for the first time you text someone, or entered in the Team sheet. Saved only on the phone (settings store, `phones`), never in the public code. A web app can't read iPhone Contacts; if the browser offers the Contact Picker, a "Choose from Contacts" button appears.
+- Code: `src/remind.js` (pure, tested in `tests/remind.test.js`).
+
 ## 9b. Icon badge and notifications (added on request)
 
 - **Badge (built):** the home-screen icon shows how many open tasks are due today or overdue (`dueCounts()` in `src/dates.js`), via `navigator.setAppBadge`. iOS 16.4+ allows this for home-screen web apps once notifications are allowed for the app, so a "Show due count on icon" button appears in the header of the installed app until you allow them. Without a server the number is updated whenever the app is used or brought back on screen, not by itself at midnight.
-- **Timed notifications (not built, needs your OK):** a web app can't schedule its own notifications on iOS (no Notification Triggers, no periodic background sync); while it's closed, the only way to show one is a Web Push from a server. That means adding a small server, which the brief lists under "ask me first".
+- **Timed notifications (not built; you said not now):** a web app can't schedule its own notifications on iOS (no Notification Triggers, no periodic background sync); while it's closed, the only way to show one is a Web Push from a server. That means adding a small server, which the brief lists under "ask me first".
 
 ## 10. Open items: defaults I'm using
 
