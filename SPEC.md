@@ -270,6 +270,11 @@ No framework and no build step: the app is small enough that plain ES modules lo
 
 ---
 
+## 9b. Icon badge and notifications (added on request)
+
+- **Badge (built):** the home-screen icon shows how many open tasks are due today or overdue (`dueCounts()` in `src/dates.js`), via `navigator.setAppBadge`. iOS 16.4+ allows this for home-screen web apps once notifications are allowed for the app, so a "Show due count on icon" button appears in the header of the installed app until you allow them. Without a server the number is updated whenever the app is used or brought back on screen, not by itself at midnight.
+- **Timed notifications (not built, needs your OK):** a web app can't schedule its own notifications on iOS (no Notification Triggers, no periodic background sync); while it's closed, the only way to show one is a Web Push from a server. That means adding a small server, which the brief lists under "ask me first".
+
 ## 10. Open items: defaults I'm using
 
 From your brief: un-complete moves a task back (yes); no due-date parsing; one task per recording; the working name and icon above.

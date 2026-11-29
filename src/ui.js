@@ -6,7 +6,7 @@ import {
   cleanTitle, createTask, renameTask, setDetails, completeTask, uncompleteTask,
   activeTasks, validateTask, withDefaults, parseTeam, recentHospitals,
 } from './model.js';
-import { formatStamp, groupCompletedByMonth, localDateKey, dueLabel, isOverdue } from './dates.js';
+import { formatStamp, groupCompletedByMonth, localDateKey, dueLabel, isOverdue, dueCounts } from './dates.js';
 import { createDetailsPicker } from './details.js';
 import { speechCtor, choosePath, startSpeech, createHealth, MAX_BAD_LAUNCHES } from './voice.js';
 import { parseTask } from './parse.js';
@@ -107,6 +107,7 @@ function emptyState(title, line) {
 }
 
 function render() {
+  updateBadge(); // every change to the tasks goes through here
   const now = new Date();
   const all = [...state.tasks.values()];
   const active = activeTasks(all);
@@ -170,6 +171,36 @@ function render() {
   $('list').replaceChildren(frag);
   openRow = null;
 }
+
+// ---------- Icon badge: open tasks due today (and overdue) ----------
+//
+// iPhone home-screen web apps (iOS 16.4+) can show a number on the icon once notifications
+// are allowed for the app. Without a server it's updated whenever the app is used or
+// brought back to the screen, not on its own at midnight.
+
+const canBadge = 'setAppBadge' in navigator && 'Notification' in window;
+
+function updateBadge() {
+  if (!canBadge) return;
+  const { total } = dueCounts([...state.tasks.values()]);
+  (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(() => {});
+}
+
+function updateBadgeButton() {
+  // Only in the installed app, and only until notifications are allowed.
+  $('badge-btn').hidden = !canBadge || !isStandalone() || Notification.permission === 'granted';
+}
+
+$('badge-btn').addEventListener('click', async () => {
+  if (Notification.permission === 'denied') {
+    showToast('Notifications are off for Saydo. Turn them on in Settings → Notifications → Saydo.', null, null, 8000);
+    return;
+  }
+  const result = await Notification.requestPermission(); // must come from a tap
+  updateBadgeButton();
+  updateBadge();
+  if (result === 'granted') showToast('The icon now shows how many tasks are due today.');
+});
 
 function setView(view) {
   if (state.view === view) return;
@@ -749,7 +780,9 @@ function refreshIfNewDay() {
     render();
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshIfNewDay(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { refreshIfNewDay(); updateBadge(); updateBadgeButton(); }
+});
 setInterval(refreshIfNewDay, 60_000);
 
 // ---------- Offline + durability ----------
@@ -813,6 +846,7 @@ async function start() {
     showToast('Couldn’t open storage on this device.', null, null, 10_000);
   }
   render();
+  updateBadgeButton();
   registerServiceWorker();
   requestPersistence();
 }

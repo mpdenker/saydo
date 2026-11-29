@@ -139,3 +139,19 @@ export function groupCompletedByMonth(tasks, now = new Date(), timeZone = device
   }
   return months;
 }
+
+/**
+ * Open tasks that are due: { today, overdue, total }. "today" counts tasks due today,
+ * "overdue" those due on an earlier day and still open. Completed tasks never count.
+ */
+export function dueCounts(tasks, now = new Date(), timeZone = deviceTimeZone()) {
+  const todayKey = localDateKey(now, timeZone);
+  let today = 0;
+  let overdue = 0;
+  for (const t of tasks) {
+    if (t.completedAt || !t.due) continue;
+    if (t.due === todayKey) today++;
+    else if (t.due < todayKey) overdue++;
+  }
+  return { today, overdue, total: today + overdue };
+}

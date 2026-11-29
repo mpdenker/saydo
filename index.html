@@ -16,7 +16,13 @@
 </head>
 <body>
   <header class="top">
-    <h1 id="app-name">Saydo</h1>
+    <div class="title-row">
+      <h1 id="app-name">Saydo</h1>
+      <button type="button" id="badge-btn" class="pill" hidden>
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        Show due count on icon
+      </button>
+    </div>
     <div class="segmented" role="tablist" aria-label="Lists">
       <button type="button" role="tab" id="tab-active" data-view="active" aria-selected="true" aria-controls="list">
         Tasks <span class="count" id="count-active"></span>

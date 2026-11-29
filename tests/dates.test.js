@@ -130,3 +130,17 @@ test('groupCompletedByMonth: month and year of completion, newest first, days in
   assert.equal(monthLabel('2027-01'), 'January 2027');
   assert.deepEqual(groupCompletedByMonth([], now, NY), []);
 });
+
+test('dueCounts: open tasks due today and overdue; done and future tasks do not count', async () => {
+  const { dueCounts } = await import('../src/dates.js');
+  const { createTask, completeTask } = await import('../src/model.js');
+  const NY = 'America/New_York';
+  const now = new Date('2026-11-28T17:00:00Z'); // Sat, Nov 28 in New York
+  const t = (due) => createTask('x', now, undefined, { due });
+  const tasks = [t('2026-11-28'), t('2026-11-28'), t('2026-11-27'), t('2026-11-29'), t(null),
+    completeTask(t('2026-11-28'), now)];
+  assert.deepEqual(dueCounts(tasks, now, NY), { today: 2, overdue: 1, total: 3 });
+  // 11:30 PM Nov 28 in New York is Nov 29 in UTC: still counts as the 28th
+  assert.equal(dueCounts(tasks, new Date('2026-11-29T04:30:00Z'), NY).today, 2);
+  assert.deepEqual(dueCounts([], now, NY), { today: 0, overdue: 0, total: 0 });
+});
